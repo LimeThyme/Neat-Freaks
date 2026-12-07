@@ -14,7 +14,7 @@ The 512 limit still counts active request addresses, not unique pictures. Shared
 addresses reuse decoded pixels and rendered results. No custom-item/race support,
 pack-mod providers, background work or generated artwork is included.
 
-This is a separate source kit, not an exported .dfmod. The existing Unity build
+This is a separate source kit, with an exported .dfmod included in [Builds/](Builds/). The existing Unity build
 metadata is advanced to 0.1.7; the working 0.1.6 release and installed game files
 were not overwritten. Read [BUILD.md](BUILD.md) before importing, and [VALIDATION.md](VALIDATION.md) for the
 automated results and remaining in-game checks. [REVIEW.patch](REVIEW.patch) shows the changes.
