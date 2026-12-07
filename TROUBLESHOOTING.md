@@ -1,29 +1,27 @@
-# Troubleshooting by expected behavior
+# Troubleshooting by observed behaviour
 
-No replacements after upgrading: schema 2 is rejected in 0.1.6. Migrate `pack.json`
-using [PNG-PACKS.md](PNG-PACKS.md) and run `neatfreaks reload` from HUD. The schema 3 field names must
-match exactly; remove mode, supply both controls and use valid JSON.
+No shared replacements: use schema 4 with source archives on every entry. Schema 3
+still interprets the folder's number as the archive. Schema 2 is rejected. The folder
+must exist exactly where pack.json points and contain direct record-0.png children.
 
-No dye changes: with auto-indexing false, RGB/RGBA and incompatible palette images
-remain unchanged. Enable conversion or export a compatible DFU palette. With an
-indexed source, verify clothing/equipment selects the intended slot range. Artifacts
-using equipment intentionally retain their palette after mask removal.
+Only one race alias appears in the log: expected. The current player selects one
+body archive per category. The shared declaration still supplies that request from
+one common folder. Console race/gender edits require HUD `neatfreaks reload`.
 
-Black regions vanish: exact opaque mask-black is treated as slot 255 during auto
-conversion. To preserve authored RGB black, turn conversion off and use RGBA.
-Miscoloured details: equal RGB colours cannot reveal original slot identity; export
-an indexed DFU palette if exact slots matter.
+Mixed categories or genders rejected: an entry shares record meanings within one
+supported family. Put other families in separate entries. This is not custom-item
+support; merely listing a custom archive will not enable its item templates.
 
-Wrong body or new PNG not visible: close item windows, change the character if
-needed, then run `neatfreaks reload`. It clears caches and scans selected folders.
-Check folder strings and `record-0.png` names. Unsupported images fall back to DFU.
-Enable verbose logging to separate registration, decode, policy and native stages.
+Wrong pack wins: first registered address wins, with no special priority for exact
+entries over shared ones. Check ordinal pack-folder order and declaration order.
+A corrupt winner does not fall through to a conflicting loser; fix/reorder and reload.
 
-## Diagnostic wording in 0.1.6
+No dye changes: false + RGB/RGBA preserves colours. Use conversion or a compatible
+indexed palette, with the correct selected processing range. Equipment artifacts
+intentionally skip ordinary material dyes. Exact black disappears during conversion
+because it is the native paperdoll mask colour; use unchanged RGBA to retain it.
 
-Logs now name auto-indexing enabled and palette-processing type exactly as the
-manifest does. They distinguish converted indexes, preserved indexes and unchanged
-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
-target/stage lines describe actual work; archive registration only records intent.
-This is a wording update: schema 3, processing and caching behavior are unchanged.
-See [DEBUG-LOGGING.md](DEBUG-LOGGING.md) for examples and [SOURCE-CHANGES.md](SOURCE-CHANGES.md) for the engineering rationale.
+An image appears too small: every nontransparent pixel contributes to bounds,
+including stray pixels and authored markers. Cropping does not detect the garment.
+Blank or unsupported images fall back to DFU. Enable verbose logging to distinguish
+registration, alias resolution, decoding, actual processing and failure.

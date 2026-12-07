@@ -1,103 +1,79 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "archives": [
     {
-      "folder": "233-(Female Weapons)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "234-(Male Weapons)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "235-(Female Argonian Clothing)",
+      "folder": "Female Clothing",
+      "source archives": [
+        235,
+        236,
+        237,
+        238
+      ],
       "auto-indexing enabled": true,
       "palette-processing type": "clothing"
     },
     {
-      "folder": "236-(Female Elven Clothing)",
+      "folder": "Male Clothing",
+      "source archives": [
+        239,
+        240,
+        241,
+        242
+      ],
       "auto-indexing enabled": true,
       "palette-processing type": "clothing"
     },
     {
-      "folder": "237-(Female Human Clothing)",
+      "folder": "Female Armor",
+      "source archives": [
+        245,
+        246,
+        247,
+        248
+      ],
       "auto-indexing enabled": true,
-      "palette-processing type": "clothing"
+      "palette-processing type": "equipment"
     },
     {
-      "folder": "238-(Female Khajiiti Clothing)",
+      "folder": "Male Armor",
+      "source archives": [
+        249,
+        250,
+        251,
+        252
+      ],
       "auto-indexing enabled": true,
-      "palette-processing type": "clothing"
+      "palette-processing type": "equipment"
     },
     {
-      "folder": "239-(Male Argonian Clothing)",
+      "folder": "Female Weapons",
+      "source archives": [
+        233
+      ],
       "auto-indexing enabled": true,
-      "palette-processing type": "clothing"
+      "palette-processing type": "equipment"
     },
     {
-      "folder": "240-(Male Elven Clothing)",
+      "folder": "Male Weapons",
+      "source archives": [
+        234
+      ],
       "auto-indexing enabled": true,
-      "palette-processing type": "clothing"
+      "palette-processing type": "equipment"
     },
     {
-      "folder": "241-(Male Human Clothing)",
+      "folder": "Female Artifacts",
+      "source archives": [
+        433
+      ],
       "auto-indexing enabled": true,
-      "palette-processing type": "clothing"
+      "palette-processing type": "equipment"
     },
     {
-      "folder": "242-(Male Khajiiti Clothing)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "clothing"
-    },
-	{
-      "folder": "245-(Female Argonian Armor)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "246-(Female Elven Armor)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "247-(Female Human Armor)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "248-(Female Khajiiti Armor)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "249-(Male Argonian Armor)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "250-(Male Elven Armor)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "251-(Male Human Armor)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "252-(Male Khajiiti Armor)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "432-(Male Artifacts)",
-      "auto-indexing enabled": true,
-      "palette-processing type": "equipment"
-    },
-	{
-      "folder": "433-(Female Artifacts)",
+      "folder": "Male Artifacts",
+      "source archives": [
+        432
+      ],
       "auto-indexing enabled": true,
       "palette-processing type": "equipment"
     }

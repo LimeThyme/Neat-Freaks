@@ -1,1 +1,1 @@
-PASS: package inventory; 11 build inputs; 48 checksummed files; no bundled binaries
+PASS: package inventory; 11 build inputs; 63 checksummed files; no bundled binaries

@@ -1,0 +1,231 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Reflection;
+using DaggerfallConnect;
+using DaggerfallConnect.FallExe;
+using DaggerfallWorkshop;
+using DaggerfallWorkshop.Game.Items;
+using DaggerfallWorkshop.Game.Entity;
+using NeatFreaks;
+
+public static partial class Checks
+{
+    static string Shared(string folder, string sources = "235,236,237,238", string enabled = "true", string target = "clothing")
+    { return "{\"folder\":\""+folder+"\",\"source archives\":["+sources+"],\"auto-indexing enabled\":"+enabled+",\"palette-processing type\":\""+target+"\"}"; }
+    static string V4(params string[] entries)
+    { return "{\"schemaVersion\":4,\"archives\":["+string.Join(",",entries)+"]}"; }
+
+    static void SharedChecks(string[] args)
+    {
+        Test("Schema 4 aliases share one lazy source and render; reload releases each render once",()=>{
+            string dir=Pack("SharedSource"); Png(dir,"Female Clothing/3-0.png");
+            string json=V4(Shared("Female Clothing")); var notes=new List<string>();var warnings=new List<string>();
+            int renders=0;var releases=new List<int>(); DFBitmap first=null;
+            var lib=new IconLibrary<int>(palette,(p,d)=>{
+                if(first==null)first=p.Indexed;else Assert(object.ReferenceEquals(first,p.Indexed),"Alias decoded again");
+                return ++renders;
+            },releases.Add,warnings.Add,notes.Add);
+            lib.LoadManifest(dir,json); int image;
+            Assert(lib.Count==4&&lib.UniqueAssetCount==1&&lib.CachedCount==0&&renders==0,"Registration counts or eager rendering");
+            foreach(int a in new[]{235,236,237,238})Assert(lib.CountForArchive(a)==1,"Alias count");
+            Assert(lib.TryGet(235,3,DyeColors.Blue,out image)&&image==1,"First alias");
+            int quiet=notes.Count;
+            foreach(int a in new[]{236,237,238})Assert(lib.TryGet(a,3,DyeColors.Blue,out image)&&image==1,"Shared render missed");
+            Assert(notes.Count==quiet,"Cache hits logged");
+            Png(dir,"Female Clothing/3-0.png",new byte[]{1});
+            Assert(lib.TryGet(238,3,DyeColors.Red,out image)&&image==2,"Shared source reread for second dye");
+            Assert(notes.Count(x=>x.Contains("PNG decoded:"))==1&&notes.Count(x=>x.Contains("Auto-index complete:"))==1,"Decode/conversion repeated");
+            Assert(notes.Any(x=>x.Contains("request=238:3")&&x.Contains("shared=true")&&x.Contains("pack=")),"Routing evidence missing");
+            lib.Clear();lib.Clear();
+            Assert(releases.SequenceEqual(new[]{1,2})&&lib.UniqueAssetCount==0&&lib.CountForArchive(235)==0,"Double release or stale counts");
+            Png(dir,"Female Clothing/3-0.png");first=null;lib.LoadManifest(dir,json);
+            Assert(lib.TryGet(237,3,DyeColors.Blue,out image)&&image==3,"Reload reused old result");
+            Assert(notes.Count(x=>x.Contains("Auto-index complete:"))==2&&warnings.Count==0,"Reload did not reconvert cleanly");
+            lib.Clear();
+        });
+        Test("Schema 4 selection filters aliases before IO and follows all vanilla profiles",()=>{
+            string dir=Pack("SharedProfiles");
+            string[] names={"Female Clothing","Male Clothing","Female Armor","Male Armor","Female Weapons","Male Weapons","Female Artifacts","Male Artifacts"};
+            string[] groups={"235,236,237,238","239,240,241,242","245,246,247,248","249,250,251,252","233","234","433","432"};
+            foreach(string name in names)Png(dir,name+"/0-0.png",new byte[]{1});
+            string json=V4(names.Select((n,i)=>Shared(n,groups[i],"true",i<2?"clothing":"equipment")).ToArray());
+            foreach(var gender in new[]{Genders.Female,Genders.Male})foreach(var race in new[]{Races.Argonian,Races.DarkElf,Races.HighElf,Races.WoodElf,Races.Breton,Races.Nord,Races.Redguard,Races.Khajiit}) {
+                ArchiveSelection.Profile profile;Assert(ArchiveSelection.TryGetProfile(gender,race,out profile),"Profile");
+                int renders=0;var logs=new List<string>();var notes=new List<string>();
+                var lib=new IconLibrary<int>(palette,(p,d)=>++renders,_=>{},logs.Add,notes.Add,profile.Includes);
+                lib.LoadManifest(dir,json);
+                Assert(lib.Count==4&&lib.UniqueAssetCount==4&&lib.FilteredArchives==4&&renders==0,"Wrong profile registration or eager decode");
+                Assert(notes.Count(x=>x.StartsWith("Archive discovered:"))==4,"Shared folder enumerated more than once");
+                foreach(int a in new[]{profile.Clothing,profile.Armor,profile.Weapons,profile.Artifacts})Assert(lib.CountForArchive(a)==1,"Active alias missing");
+                Assert(logs.Count==0,"Corrupt lazy payload read during scan");lib.Clear();
+            }
+            var warnings=new List<string>();int selected=235;var filtered=new IconLibrary<int>(palette,(p,d)=>1,_=>{},warnings.Add,null,a=>a==selected);
+            filtered.LoadManifest(dir,V4(Shared("Missing male folder","239,240,241,242"),Shared(names[0])));
+            Assert(filtered.Count==1&&warnings.Count==0,"Inactive missing folder touched");
+            filtered.Clear();selected=236;filtered.LoadManifest(dir,V4(Shared(names[0])));
+            Assert(filtered.CountForArchive(235)==0&&filtered.CountForArchive(236)==1,"Selection reload kept previous alias");
+        });
+        Test("Schema 4 rejects unsafe folders, unknown or unrelated archives and malformed controls",()=>{
+            foreach(string valid in new[]{"Female Clothing","235-(Shared Clothing)","Armor.Blue"})ArchiveSelection.ValidateSharedFolder(valid);
+            foreach(string invalid in new[]{"", ".", "..", "../x", "x/y", "x\\y", "C:x", " x", "x ", "x.", "x\n", "CON", "nul.txt", "LPT1", "COM9", "a*b",new string('x',256)})
+                Reject(()=>ArchiveSelection.ValidateSharedFolder(invalid));
+            string dir=Pack("InvalidShared");Png(dir,"Art/0-0.png");
+            var rows=new List<string>();
+            foreach(string sources in new[]{"", "235,235", "235,239", "235,245", "233,234", "432,433", "244", "112350", "-1", "\"235\"", "235.0", "true", "null", "235,236,237,238,235"})rows.Add(Shared("Art",sources));
+            rows.Add(Shared("Art").Replace("\"source archives\":[235,236,237,238],",""));
+            rows.Add(Shared("Art").Replace("[235,236,237,238]","235"));
+            rows.Add(Shared("Art",enabled:"null"));rows.Add(Shared("Art",target:"unknown"));
+            rows.Add(Shared("Art").Replace("{","{\"mode\":\"auto\","));
+            foreach(string row in rows) {var logs=new List<string>();var lib=Library(logs);lib.LoadManifest(dir,V4(row));Assert(lib.Count==0&&logs.Count==1,"Invalid shared declaration not isolated: "+row);}
+            foreach(string version in new[]{"2","5","\"4\"","4.5"})Reject(()=>Library(new List<string>()).LoadManifest(dir,V4(Shared("Art")).Replace("\"schemaVersion\":4","\"schemaVersion\":"+version)));
+            foreach(string enabled in new[]{"true","false","\"TRUE\"","\"fAlSe\""})foreach(string target in new[]{"clothing","EQUIPMENT"}) {
+                IconProcessing used=IconProcessing.Artifact;var lib=Library(new List<string>(),render:(p,d)=>{used=p.Processing;return 1;});
+                lib.LoadManifest(dir,V4(Shared("Art",enabled:enabled,target:target)));int image;
+                Assert(lib.TryGet(236,0,DyeColors.Blue,out image)&&used==(target=="clothing"?IconProcessing.Clothing:IconProcessing.WeaponsAndArmor),"Schema 4 boolean/target rule differs");
+            }
+        });
+        Test("Schema 3 and 4 conflicts retain first routes while accepting nonconflicting aliases",()=>{
+            string parent=Path.Combine(fixtures,"MixedRoot"), a=Path.Combine(parent,"A"),b=Path.Combine(parent,"B");
+            Directory.CreateDirectory(a);Directory.CreateDirectory(b);
+            Png(a,"235/3-0.png");Png(b,"Shared/3-0.png");
+            File.WriteAllText(Path.Combine(a,"pack.json"),Manifest(Archive()));
+            File.WriteAllText(Path.Combine(b,"pack.json"),V4(Shared("Shared")));
+            var seen=new List<DFBitmap>();var logs=new List<string>();int releases=0;
+            var lib=new IconLibrary<int>(palette,(p,d)=>{seen.Add(p.Indexed);return seen.Count;},_=>releases++,logs.Add);
+            lib.LoadDirectory(parent);int x=0,y=0;
+            Assert(lib.Count==4&&lib.UniqueAssetCount==2,"Conflict lost nonconflicting aliases");
+            Assert(lib.TryGet(235,3,DyeColors.Blue,out x)&&lib.TryGet(236,3,DyeColors.Blue,out y)&&x!=y,"First pack did not win");
+            int z;Assert(lib.TryGet(237,3,DyeColors.Blue,out z)&&z==y,"Remaining aliases did not share");
+            Assert(logs.Count==1&&logs[0].Contains("Duplicate mapping 235:3")&&logs[0].Contains(a),"Conflict source not visible");
+            lib.Clear();Assert(releases==2,"Alias release duplicated");
+            // The same file in separate declarations can intentionally have different rules.
+            lib.LoadManifest(b,V4(Shared("Shared","235","false","clothing"),Shared("Shared","236","false","equipment")));
+            Assert(lib.UniqueAssetCount==2&&lib.TryGet(235,3,DyeColors.Blue,out x)&&lib.TryGet(236,3,DyeColors.Blue,out y)&&x!=y,"Declaration cache collision");lib.Clear();
+        });
+        Test("512 cap counts active addresses including aliases and accepts a bounded partial declaration",()=>{
+            string dir=Pack("SharedCap");for(int r=0;r<129;r++)Png(dir,"Shared/"+r+"-0.png",new byte[]{1});
+            var notes=new List<string>();var lib=new IconLibrary<int>(palette,(p,d)=>1,_=>{},notes.Add);
+            lib.LoadManifest(dir,V4(Shared("Shared")));
+            Assert(lib.Count==512&&lib.UniqueAssetCount==128&&lib.CachedCount==0,"Cap became an asset cap or decoded eagerly");
+            foreach(int a in new[]{235,236,237,238})Assert(lib.CountForArchive(a)==128,"Alias budget wrong");
+            lib.Clear();for(int r=0;r<511;r++)Png(dir,"233/"+r+"-0.png",new byte[]{1});
+            lib.LoadManifest(dir,Manifest(Archive("233")));lib.LoadManifest(dir,V4(Shared("Shared")));
+            Assert(lib.Count==512&&lib.CountForArchive(235)==1&&lib.CountForArchive(236)==0&&lib.UniqueAssetCount==512,"Partial final declaration overran budget");lib.Clear();
+        });
+        Test("Shared native processing preserves dye/artifact separation and source pixels",()=>{
+            string dir=Pack("SharedNative");byte[] indices={0,255,96,111,112,127};
+            byte[] png=MakePng(indices,3,2,3,0,paletteRGB,new byte[]{0});Png(dir,"Art/0-0.png",png);
+            foreach(bool convert in new[]{false,true})foreach(string target in new[]{"clothing","equipment"}) {
+                int rendered=0;var notes=new List<string>();var sources=new List<DFBitmap>();
+                var lib=new IconLibrary<PngIcon>(palette,(p,d)=>{rendered++;sources.Add(p.Indexed);return Icons.PrepareForRender(p,d,notes.Add);},_=>{},notes.Add,notes.Add);
+                lib.LoadManifest(dir,V4(Shared("Art",enabled:convert?"true":"false",target:target)));
+                var baseIcon=PngIcon.Decode(png,false,palette,!convert);if(convert)baseIcon=AutoIndexer.Convert(baseIcon,palette,_=>{});
+                byte[] original=(byte[])baseIcon.Indexed.Data.Clone();PngIcon actual,alias;
+                foreach(bool artifact in new[]{false,true})foreach(var dye in new[]{DyeColors.Red,DyeColors.Steel,DyeColors.Silver}) {
+                    Assert(lib.TryGet(235,0,dye,out actual,artifact)&&lib.TryGet(238,0,dye,out alias,artifact)&&object.ReferenceEquals(actual,alias),"Alias render not reused");
+                    var native=DaggerfallWorkshop.Utility.ImageProcessing.ChangeMask(baseIcon.Indexed);
+                    if(!(artifact&&target=="equipment"))native=DaggerfallWorkshop.Utility.ImageProcessing.ChangeDye(native,dye,target=="clothing"?DyeTargets.Clothing:DyeTargets.WeaponsAndArmor);
+                    var expected=IconLayout.Prepare(new PngIcon{Width=3,Height=2,Indexed=native});
+                    Assert(actual.Width==expected.Width&&actual.Height==expected.Height&&actual.Indexed.Data.SequenceEqual(expected.Indexed.Data),"Native output/crop changed");
+                }
+                Assert(sources.All(x=>object.ReferenceEquals(x,sources[0])&&x.Data.SequenceEqual(original)),"Source mutated or duplicated");
+                Assert(rendered==(target=="equipment"?4:3),"Artifact/material cache separation");lib.Clear();
+            }
+            var rgba=MakePng(new byte[]{10,20,30,128,1,2,3,0},2,1,6);Png(dir,"Raw/0-0.png",rgba);
+            int count=0;var raw=new IconLibrary<PngIcon>(palette,(p,d)=>{count++;return Icons.PrepareForRender(p,d,_=>{});},_=>{},_=>{});
+            raw.LoadManifest(dir,V4(Shared("Raw",enabled:"false")));PngIcon r1,r2;
+            Assert(raw.TryGet(235,0,DyeColors.Red,out r1)&&raw.TryGet(238,0,DyeColors.Blue,out r2)&&object.ReferenceEquals(r1,r2)&&count==1,"RGBA cache split");
+            Assert(r1.Width==3&&r1.Height==3&&r1.FixedPixels.Any(p=>p.r==10&&p.g==20&&p.b==30&&p.a==128),"RGBA alpha/crop changed");raw.Clear();
+        });
+        Test("Shared broken, missing and blank assets fall back once; reload retries all aliases",()=>{
+            foreach(string failure in new[]{"missing","corrupt","blank","renderer"}) {
+                string dir=Pack("SharedFailure"+failure);Png(dir,"Art/0-0.png",failure=="blank"?MakePng(new byte[]{0,0,0,0},1,1,6):sample);Png(dir,"Art/1-0.png");
+                var logs=new List<string>();bool failRender=failure=="renderer";
+                var lib=new IconLibrary<PngIcon>(palette,(p,d)=>{if(failRender)throw new InvalidOperationException("test render failure");return Icons.PrepareForRender(p,d,_=>{});},_=>{},logs.Add);
+                lib.LoadManifest(dir,V4(Shared("Art")));
+                if(failure=="missing")File.Delete(Path.Combine(dir,"Art/0-0.png"));
+                if(failure=="corrupt")Png(dir,"Art/0-0.png",new byte[]{1});
+                PngIcon image;foreach(int a in new[]{235,236,237,238})Assert(!lib.TryGet(a,0,DyeColors.Blue,out image),"Broken alias accepted");
+                Assert(logs.Count==1,"Shared failure spammed");failRender=false;
+                Assert(lib.TryGet(235,1,DyeColors.Blue,out image),"Neighbour poisoned");
+                lib.Clear();Png(dir,"Art/0-0.png");lib.LoadManifest(dir,V4(Shared("Art")));
+                Assert(lib.TryGet(238,0,DyeColors.Blue,out image),"Reload failed to repair aliases");lib.Clear();
+            }
+        });
+        if(args.Length>6&&!string.IsNullOrEmpty(args[6])) NativeRecordChecks(args[6]);
+        else Console.WriteLine("Vanilla template/record integration checks: SKIPPED (supply ItemTemplatesFile).");
+    }
+
+    // Populate a real DFU item with its real template without starting Unity's
+    // singleton. Native getters and save serialization still run unmodified.
+    static DaggerfallUnityItem FixtureItem(ItemTemplate template,ItemGroups group,int archive,int variant=0)
+    {
+        var item=(DaggerfallUnityItem)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(DaggerfallUnityItem));
+        Action<string,object> set=(n,v)=>typeof(DaggerfallUnityItem).GetField(n,BindingFlags.Instance|BindingFlags.NonPublic).SetValue(item,v);
+        set("cachedItemTemplate",template);set("itemGroup",group);set("cachedItemGroup",group);set("groupIndex",0);set("cachedGroupIndex",0);
+        set("playerTextureArchive",archive);set("playerTextureRecord",template.playerTextureRecord);set("currentVariant",variant);
+        set("worldTextureArchive",template.worldTextureArchive);set("worldTextureRecord",template.worldTextureRecord);
+        var repair=typeof(DaggerfallUnityItem).GetField("repairData",BindingFlags.Instance|BindingFlags.NonPublic);repair.SetValue(item,Activator.CreateInstance(repair.FieldType));
+        item.dyeColor=DyeColors.Blue;return item;
+    }
+    static string Saved(DaggerfallUnityItem item)
+    {
+        FullSerializer.fsData data;var serializer=new FullSerializer.fsSerializer();
+        Assert(serializer.TrySerialize(item.GetSaveData(),out data).Succeeded,"Serialize item snapshot");
+        return FullSerializer.fsJsonPrinter.CompressedJson(data);
+    }
+    static void NativeRecordChecks(string templatesFile)
+    {
+        Test("Real vanilla templates keep record meaning across races; NF leaves saved item data untouched",()=>{
+            FullSerializer.fsData data;Assert(FullSerializer.fsJsonParser.Parse(File.ReadAllText(templatesFile),out data).Succeeded,"Read native templates");
+            ItemTemplate[] templates=null;Assert(new FullSerializer.fsSerializer().TryDeserialize(data,ref templates).Succeeded,"Deserialize native templates");
+            string dir=Pack("NativeRecords");
+            for(int record=0;record<120;record++)Png(dir,"Art/"+record+"-0.png");
+            int renders=0;var lib=new IconLibrary<ImageData>(palette,(p,d)=>new ImageData{width=++renders},_=>{},m=>{throw new Exception(m);});
+            var flags=BindingFlags.Static|BindingFlags.NonPublic;var f=typeof(Icons).GetField("library",flags);var pending=typeof(Icons).GetField("selectionPending",flags);
+            object previous=f.GetValue(null),oldPending=pending.GetValue(null);
+            int checkedItems=0,cloaks=0;
+            try {
+                f.SetValue(null,lib);pending.SetValue(null,false);
+                foreach(var template in templates.Where(t=>t.playerTextureArchive==235||t.playerTextureArchive==239||t.playerTextureArchive==249)) {
+                    ItemGroups group=template.playerTextureArchive==235?ItemGroups.WomensClothing:template.playerTextureArchive==239?ItemGroups.MensClothing:ItemGroups.Armor;
+                    int[] bases=group==ItemGroups.Armor?new[]{245,249}:new[]{template.playerTextureArchive};
+                    foreach(int firstArchive in bases) {
+                        lib.Clear();lib.LoadManifest(dir,V4(Shared("Art",string.Join(",",Enumerable.Range(firstArchive,4)),"false")));
+                        foreach(int variant in Enumerable.Range(0,Math.Max(1,(int)template.variants))) {
+                            ImageData first=default(ImageData);
+                            foreach(var race in new[]{Races.Argonian,Races.HighElf,Races.Nord,Races.Khajiit}) {
+                                var item=FixtureItem(template,group,firstArchive,variant);ItemBuilder.SetRace(item,race);
+                                string before=Saved(item);int nativeRecord=item.InventoryTextureRecord;
+                                bool cloak=(group==ItemGroups.MensClothing&&(template.index==(int)MensClothing.Casual_cloak||template.index==(int)MensClothing.Formal_cloak))||(group==ItemGroups.WomensClothing&&(template.index==(int)WomensClothing.Casual_cloak||template.index==(int)WomensClothing.Formal_cloak));
+                                Assert(nativeRecord==template.playerTextureRecord+(template.variants>0?variant+(cloak?1:0):0),"Native variant/cloak convention differs");
+                                ImageData image;Assert(Icons.TryGet(item,out image),"Native record did not resolve: "+template.index+":"+nativeRecord);
+                                if(race==Races.Argonian)first=image;else Assert(image.width==first.width,"Body alias changed record or render");
+                                Assert(Saved(item)==before,"NF changed item/save data");checkedItems++;if(cloak)cloaks++;
+                            }
+                        }
+                    }
+                }
+                var katana=templates.Single(t=>t.index==(int)Weapons.Katana);
+                lib.Clear();lib.LoadManifest(dir,V4(Shared("Art","233","false","equipment")));
+                var sword=FixtureItem(katana,ItemGroups.Weapons,233);ImageData direct,through;string swordBefore=Saved(sword);
+                Assert(lib.TryGet(233,sword.InventoryTextureRecord+1,sword.dyeColor,out direct)&&Icons.TryGet(sword,out through)&&direct.width==through.width,"Katana correction lost");
+                Assert(Saved(sword)==swordBefore,"Katana changed");
+                lib.Clear();lib.LoadManifest(dir,V4(Shared("Art","432","false","equipment")));
+                var artifact=FixtureItem(katana,ItemGroups.Weapons,432);artifact.flags=0x800;
+                typeof(DaggerfallUnityItem).GetField("playerTextureRecord",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(artifact,20);
+                // A non-katana artifact template avoids the unrelated katana correction.
+                var artifactTemplate=katana;artifactTemplate.index=(int)Weapons.Dagger;
+                typeof(DaggerfallUnityItem).GetField("cachedItemTemplate",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(artifact,artifactTemplate);
+                artifact.WorldTextureArchive=432;artifact.WorldTextureRecord=20;string artifactBefore=Saved(artifact);
+                Assert(artifact.InventoryTextureRecord==20&&Icons.TryGet(artifact,out through),"Artifact stored record lost");
+                Assert(Saved(artifact)==artifactBefore,"Artifact/world/save fields changed");
+                var custom=katana;custom.index=ItemHelper.LastDFTemplate+1;Assert(!Icons.TryGet(FixtureItem(custom,ItemGroups.Weapons,233),out through),"Custom item restriction removed");
+                Assert(checkedItems>0&&cloaks>0,"Native templates not exercised");
+                Console.WriteLine("Native item requests checked: "+checkedItems+"; cloak requests: "+cloaks+"; plus katana/artifact/custom eligibility.");
+            } finally {lib.Clear();f.SetValue(null,previous);pending.SetValue(null,oldPending);}
+        });
+    }
+}

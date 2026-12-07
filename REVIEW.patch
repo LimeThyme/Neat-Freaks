@@ -1,0 +1,2519 @@
+--- a/ARCHIVE-SELECTION.md
++++ b/ARCHIVE-SELECTION.md
+@@ -1,26 +1,23 @@
+-# Selection versus processing
++# Keep character selection separate from shared artwork
+ 
+-Race/gender still select relevant vanilla archives before file enumeration:
+-clothing female 235-238/male 239-242; armor female 245-248/male 249-252;
+-weapons female 233/male 234; artifacts female 433/male 432. DFU body morphology
+-chooses offsets: Argonian 0, elves 1, humans 2, Khajiit 3. Unknown profiles fail
+-closed. Folder labels are descriptive and never determine the character profile.
++DFU still supplies the player's body/gender and each item's resolved archive/record.
++NF selects clothing female 235..238/male 239..242, armor female 245..248/male
++249..252, weapons female 233/male 234, artifacts female 433/male 432. Body offsets
++are Argonian 0, elves 1, humans 2, Khajiit 3. Unsupported profiles use normal icons.
+ 
+-These numbers determine what to register, not how to process its pixels. Schema 3
+-requires an explicit clothing/equipment choice per folder. There is no processing
+-classification helper in ArchiveSelection. Vanilla template eligibility remains;
+-this release does not implement support for custom items or races.
++Schema 3 derives one source archive from its folder. Schema 4 reads source archives
++separately and matches them to that same active profile. An eligible declaration's
++folder is enumerated once; only matching aliases register. Irrelevant folders are
++skipped before file enumeration, validation or image decoding. Folder labels never
++change character selection or determine palette processing.
+ 
+-First inventory opening triggers selection even with no eligible items. Item-image
+-requests are a fallback. Save/new-game invalidation clears the old selection and
+-icon data; manual HUD reload rereads the player. Reopening keeps caches. The shared
+-512 mapping limit and deterministic first-wins duplicate handling remain.
++The first inventory opening registers pending selection even with an empty list.
++Image requests remain a fallback. Save/new-game events clear previous data before
++the next lazy selection. Reopening keeps caches; HUD `neatfreaks reload` rereads the
++character and files. Console race/gender changes require that manual reload.
+ 
+-## Diagnostic wording in 0.1.6
+-
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++SharedFamily validates only record-equivalent vanilla groups. It is not a processing
++classifier. Native GetInventoryTextureRecord keeps variants, cloak offsets and
++artifact records; NF keeps the separate inventory katana correction. The native
++template tests exercise these rules and compare save data before/after requests.
++Race changes in ItemBuilder alter the body archive, not the variant record layout.
+--- a/AUTO-INDEXING.md
++++ b/AUTO-INDEXING.md
+@@ -1,26 +1,19 @@
+-# Palette conversion and why it is optional
++# Palette conversion stays downstream of artwork selection
+ 
+-Schema 3 uses auto-indexing enabled rather than mode names. See PNG-PACKS.md for
+-the exact syntax. True converts decoded colours using the original ART_PAL.COL:
+-exact match first, squared RGB distance otherwise, lowest slot on ties. Alpha below
+-128 becomes transparent; opaque exact mask-black becomes index 255. The source
+-bitmap is cached and each dye starts from that source, not from a previous render.
++Shared routing chooses a source; it does not change colour processing. True converts
++decoded colours using ART_PAL.COL: exact match first, squared RGB distance otherwise,
++lowest eligible slot on ties. Alpha below 128 is transparent, and exact opaque
++mask-black maps to 255. Near-black is not nearest-matched to that mask entry.
+ 
+-False preserves compatible DFU indexes; incompatible palettes and RGB/RGBA stay
+-unchanged. This protects author colours without requiring a separate indexed
+-option. Palette indexes cannot be reliably reconstructed from equal RGB values;
+-authors who need exact slot identity should supply a compatible indexed PNG.
++False preserves a compatible indexed DFU palette and its slots. RGB/RGBA and
++incompatible indexed palettes retain colours/alpha and bypass native processing.
++Identical RGB values cannot recover original slot intent; use a compatible indexed
++PNG when exact dye-slot identity matters. Auto-indexing does not identify fabric or
++metal semantically, remove arbitrary backgrounds, or repair missing artwork.
+ 
+-The pack chooses clothing (slots 96-111) or equipment (112-127). Native ChangeMask
+-runs before dye processing. Artifact items using equipment skip metal dyeing.
+-Fixed-colour source data has no index slots and skips both native calls. Cropping
+-and slot fitting occur afterward. Verbose logs distinguish these outcomes.
+-
+-## Diagnostic wording in 0.1.6
+-
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++Each declared asset is converted on first use, once per load. Its aliases share
++that source. Every dye render starts from the immutable source, then calls native
++ChangeMask and ChangeDye as appropriate. Clothing uses 96..111; equipment uses
++112..127; equipment artifacts bypass dye after mask removal. Cropping happens after
++native processing, then the existing point-filtered texture and slot fitting apply.
++No disk PNG is rewritten. See PNG-PACKS.md for both supported schemas.
+--- a/BUILD.md
++++ b/BUILD.md
+@@ -1,107 +1,41 @@
+-# Build and migrate to 0.1.6
++# Build Neat Freaks 0.1.7
+ 
+-Use DFU 1.1.1 and Unity 2019.4.41f2. This is a source kit, not an exported mod.
+-Offline compilation verifies code but cannot replace Mod Builder's platform export.
++This separate source kit targets DFU 1.1.1 and Unity 2019.4.41f2. It is not an
++exported mod. No installed mod, texture pack or DFU source was modified.
+ 
+-## Import
++Import only Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7 into the project's
++Assets/Untracked/ModBuilder directory. Before a later import, keep the prior source
++backup OUTSIDE Assets; duplicate versions compile the same classes. Keep Tools,
++DeveloperTests, ValidationRecords and documentation outside Assets as well.
+ 
+-Back up the old Neat Freaks source folder outside the project's `Assets` tree.
+-Keeping both versions under Assets causes duplicate class definitions. Copy:
++Use one compatible managed Harmony 2.4.2.0+ compiler reference with Auto Reference
++enabled. A runtime .dfmod alone is not the compiler reference. Do not bundle the
++reference DLL in Neat Freaks. DFU supplies FullSerializer and its other APIs.
+ 
+-```text
+-Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6
+-```
++1. Let Unity compile and resolve errors.
++2. Open Daggerfall Tools -> Mod Builder.
++3. Load the 0.1.7 neatfreaks.dfmod.json.
++4. Confirm eleven inputs: nine production C# files, modsettings.json and the mod
++   manifest. No test helpers, PNGs or pack manifests belong in that list.
++5. Check Precompiled (experimental), select platform/output, and export.
+ 
+-to:
++The GUID is unchanged, so 0.1.7 replaces the previous NF mod when you choose to
++install it. Keep Daggerfall.Harmony enabled and earlier in load order. Restart after
++installing code. This task supplies source and offline verification, not a platform
++Mod Builder export or live game verification.
+ 
+-```text
+-[Your Daggerfall Unity Source Directory]\Assets\Untracked\ModBuilder\Neat Freaks - 0.1.6
+-```
++Artwork remains external under the game's DaggerfallUnity_Data/StreamingAssets/
++Textures/NeatFreaks/[Pack]/pack.json. In Unity Play Mode, use the project's
++Assets/StreamingAssets/Textures/NeatFreaks root instead. These are separate roots.
++The old Mods/NeatFreaks test directory is not searched.
+ 
+-Import only that Unity subtree. Keep Tools, DeveloperTests, ValidationRecords and
+-documentation outside Assets. The standalone artwork is installed separately.
+-No helper script auto-launches/closes Unity or modifies installed game files.
++Existing schema 3 packs need no migration. For shared folders use schema 4 as
++documented in PNG-PACKS.md. Schema 2 remains unsupported. Examples/SharedVanilla is
++a full manifest TEMPLATE; supply your own art. SharedSample contains only five
++existing fixture images. Neither is a complete folded-art pack. The shipped Vanilla
++sample remains schema 3; do not overwrite an installed full collection with it.
+ 
+-## References and export
+-
+-Keep one managed Harmony 2.4.2.0+ compiler reference, compatible with Editor and
+-the selected standalone platform, with Auto Reference enabled. A runtime Harmony
+-`.dfmod` alone is not a compiler reference. Reuse the compatible DLL already in
+-your project instead of adding duplicates. DFU supplies FullSerializer and its
+-settings/console APIs. Do not bundle the reference DLL in Neat Freaks.
+-
+-1. Let Unity finish compiling; resolve Console errors first.
+-2. Open Daggerfall Tools â†’ Mod Builder.
+-3. Load `Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/neatfreaks.dfmod.json`.
+-4. Confirm **eleven inputs**: nine source files (`Bootstrap`, `InventoryPatch`,
+-   `Icons`, `IconLibrary`, `PngIcon`, `NeatFreaksLog`, `IconLayout`, `AutoIndexer`, `ArchiveSelection`), `modsettings.json`, and the
+-   mod manifest. No PNG or pack manifest is bundled.
+-5. **Check Precompiled (experimental)**. Select the platform/output directory and
+-   export `neatfreaks.dfmod`. The unchecked runtime compiler route is not this kit's
+-   documented workflow.
+-
+-Mod Builder generates its assembly payload from these sources. Do not add an old
+-DLL.bytes payload yourself. Keep a pristine copy of the kit because the Unity
+-working copy may gain `.meta` or generated export files. The mod GUID is unchanged;
+-0.1.6 replaces the existing Neat Freaks mod rather than becoming a second mod.
+-
+-## Install
+-
+-Replace the old exported mod in the game's Mods directory and enable Harmony first.
+-Copy this kit's `StreamingAssets/Textures/NeatFreaks` into:
+-
+-```text
+-[Your Daggerfall Installation Directory]\StreamingAssets\Textures\NeatFreaks
+-```
+-
+-For Unity Play Mode, put the same texture subtree beneath the project's
+-`Assets/StreamingAssets/Textures`. The standalone and editor roots are separate.
+-Neither the source ModBuilder folder nor PortableAppdata/Mods/GameData is the
+-texture root. Application.streamingAssetsPath determines it at runtime.
+-
+-The old `Mods/NeatFreaks` test folder is unused. It is not searched, moved or
+-deleted by the mod. To migrate a custom pack manually, create numeric archive
+-folders, rename `archive-record.png` to `archive/record-0.png`, and replace the
+-schema-1 list of icons with the schema-2 archive list described in PNG-PACKS.md.
+-
+-Restart after installing the new code. Later artwork additions/edits require
+-only `neatfreaks reload`, not another build. Logging is off by default; enable it
+-through DFU Mod Options if needed. An enabled session creates Mods/Logs/NeatFreaks.
+-
+-## Verify and roll back
+-
+-Startup reports deferred selection and initially zero mappings. Open inventory or
+-run `neatfreaks reload` from HUD. Check Player selection in NF.log and the subsequent
+-scan count (the five sample icons apply only to female Argonian archive 235).
+-
+-Keep the previous `.dfmod` and corrected pack outside active loading directories.
+-To roll back, restore the previous 0.0.8 mod and manifest, enabling only one version.
+-For source rollback, move 0.1.6 outside Assets before restoring old sources. No save
+-data is migrated; all changes concern image rendering and optional diagnostics.
+-
+-For the current RGBA pack, install Examples/Vanilla-auto-pack.json as its pack.json.
+-Keep existing PNGs; do not overwrite them with the small sample indexed pack.
+-
+-Descriptive folders are optional. If renamed, update the manifest to match each
+-full name exactly. Examples/Vanilla-labelled-auto-pack.json shows all eight body
+-archives, but does not rename your installed directories.
+-
+-For this native-equipment processing release, keep your existing valid 20-archive pack.json.
+-New equipment does not need image processing to test filename registration.
+-
+-
+-## Pack migration before testing
+-
+-0.1.6 accepts only schema 3. Follow PNG-PACKS.md; do not reinstall an old mode-based
+-manifest. Keep your PNG collection and use the supplied labelled/numeric examples
+-as a guide. The README beside pack.json is excluded from Unity build inputs and
+-is for pack makers. Installed files have not been changed by this build task.
+-
+-## Diagnostic wording in 0.1.6
+-
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++After artwork edits, close item windows and run neatfreaks reload from the HUD.
++This rereads the player and registrations while retaining lazy PNG loading.
++Rollback consists of restoring your previous exported mod and corresponding pack;
++no item/save data conversion is performed by this release.
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,4 +1,14 @@
+ # Changelog
++
++## 0.1.7 - 2026-12-05
++
++- Add schema 4 explicit source archive lists and shared vanilla artwork folders.
++- Retain schema 3 compatibility; continue to reject schema 2.
++- Separate request mappings from asset/cache ownership; retain the 512 address cap.
++- Log original requests, shared asset selection and mapping/asset counts.
++- Preserve native processing, item fields, hooks, lifecycle and slot fitting.
++- Add shared pack examples, native record/save checks and updated rationale docs.
++
+ 
+ ## 0.1.6 - 2026-11-14
+ 
+--- a/DEBUG-LOGGING.md
++++ b/DEBUG-LOGGING.md
+@@ -1,40 +1,29 @@
+-# Diagnostic logging
++# Explain requests and artwork separately
+ 
+-Enable Mod Logging for event summaries. Enable Verbose Logging as well for per-icon
+-stages. Both default off; changing settings does not clear images or rescan packs.
+-Logs live beside the loaded mod under Logs/NeatFreaks/NF.log and NF-prev.log. They
+-rotate once per session; toggles resume the same log. Routine lines batch up to 32,
+-with operation, warning/error and shutdown flushes. A crash may lose the last tail.
++Enable Mod Logging for concise event summaries; enable Verbose Logging as well for
++per-declaration and per-image details. Both default off. Toggling either setting does
++not rescan packs or clear image caches. Warnings/errors still reach Unity's normal
++log with dedicated logging off.
+ 
+-Normal lines explain save/new-game resets, registration triggers, character changes,
+-icon-cache cleanup, selected archives and warning counts. Verbose lines additionally
+-show schema, conversion choice, pack-selected processing, source format, timings,
+-native mask/dye stages and cache insertions. Cache hits stay quiet. Warnings/errors
+-remain visible regardless of verbosity and reach Unity even with dedicated logging off.
++Normal registration reports selected archives, ACTIVE MAPPINGS and UNIQUE ARTWORK
++ASSETS. The first count is the 512-limited number of request addresses; the second
++is the number of registered image definitions. Neither implies all PNGs were loaded.
+ 
+-Schema 2 now produces an explicit migration warning. For schema 3 with conversion
+-off, indexed palette means native processing is available; PNG colours unchanged
+-means it was correctly bypassed. A registered mapping alone does not mean an image
+-has been requested or decoded. See the pack README before diagnosing missing dyes.
++Verbose cache-miss routing includes request=archive:record, pack path, declaration,
++schema, asset ID, shared=true/false and source file. Shared means that the declaration
++lists more than one source archive, even when this player selects just one of them.
++Asset IDs are stable during the load only. Decode/native/crop/cache diagnostics keep
++the schema control names and show actual source outcomes:
+ 
+-## Reading schema 3 decisions
++- auto-indexed DFU palette
++- existing DFU palette indexes preserved
++- PNG colours unchanged; native palette processing bypassed
+ 
+-The former mode=auto/preserve labels are removed from runtime diagnostics so log
+-readers see the same controls they edited in pack.json. Examples below omit paths
+-and timestamps for readability; actual lines keep both where applicable.
++Repeated cache hits remain quiet, including hits through another alias. Duplicate
++warnings identify the retained and skipped files. Asset failures report the request
++and asset and use normal icons for its aliases until reload. An unmapped item simply
++uses DFU's usual image, without a warning for every request.
+ 
+-```text
+-Archive discovered: ...; schema=3; auto-indexing enabled=true; palette-processing type=equipment; added=28
+-PNG decoded: ...; 43x37; auto-indexing enabled=true; palette-processing type=equipment; source=auto-indexed DFU palette
+-Processing selected: 233:10; target=WeaponsAndArmor; source=auto-indexed DFU palette
+-```
+-
+-With conversion off, source says either existing DFU palette indexes preserved or
+-PNG colours unchanged; native palette processing bypassed. The latter is expected
+-for RGB/RGBA and incompatible palettes. Selecting equipment in the manifest cannot
+-create dye slots in those unchanged pixels. An actual artifact can report target=
+-Artifact, followed by native mask removal and an explicit dye bypass.
+-
+-Archive settings are intent, not evidence of processing. Render start/complete and
+-native-stage lines show work performed. Cache hits remain quiet; repeated materials
+-can reuse results without new messages. No mode field in the log is a pack option.
++Logs live beside the loaded mod in Logs/NeatFreaks/NF.log and NF-prev.log. Rotation
++occurs once per session; toggles resume the same log. Routine lines batch up to 32,
++with completion/warning/error/shutdown flushes. A crash can lose an unfinished tail.
+--- a/DeveloperTests/Checks.cs.txt
++++ b/DeveloperTests/Checks.cs.txt
+@@ -13,7 +13,7 @@
+ 
+ // Uses the production library and real DFU/FullSerializer/Harmony assemblies.
+ // Only the texture renderer is injected; no Unity native graphics calls are made.
+-public static class Checks
++public static partial class Checks
+ {
+     static int assertions, scenarios;
+     // Reading a live writer on Windows requires sharing its existing write access.
+@@ -484,7 +484,7 @@
+                 Assert(key!=null&&!key.Value&&key.Description.Contains("Logs/NeatFreaks"),"Settings key/default/path incorrect");
+                 DaggerfallWorkshop.Game.Utility.ModSupport.ModInfo info=null;
+                 serializer.TryDeserialize(FullSerializer.fsJsonParser.Parse(File.ReadAllText(Path.Combine(args[3],"neatfreaks.dfmod.json"))),ref info).AssertSuccess();
+-                Assert(info.ModVersion=="0.1.6"&&info.Files.Count==11&&info.Files.Any(x=>x.EndsWith("modsettings.json")),"Settings not bundled");
++                Assert(info.ModVersion=="0.1.7"&&info.Files.Count==11&&info.Files.Any(x=>x.EndsWith("modsettings.json")),"Settings not bundled");
+             });
+             Test("Disabled logging leaves files untouched while warnings reach normal log",()=>{
+                 string dir=Path.Combine(fixtures,"LoggingOff");var logs=new List<string>();
+@@ -596,6 +596,7 @@
+                     Assert(Harmony.GetPatchInfo(target).Owners.Contains("neatfreaks.tests.other"),"Foreign hook removed");
+                 } finally { InventoryPatch.Remove();other.Unpatch(target,HarmonyPatchType.All,"neatfreaks.tests.other"); }
+             });
++            SharedChecks(args);
+             if(args.Length>4 && !string.IsNullOrEmpty(args[4])) Test("External artwork: crop preserves every visible palette pixel under every DFU dye",()=>{
+                 string[] files=Directory.GetFiles(args[4],"*.png");
+                 Assert(files.Length>0,"External pack empty");
+--- a/DeveloperTests/README.md
++++ b/DeveloperTests/README.md
+@@ -1,25 +1,35 @@
+ # Why these tests exist
+ 
+ Run Run-Tests.ps1 with UnityEditorDirectory, GameManagedDirectory, HarmonyAssembly,
+-PaletteFile and a writable ResultsDirectory. Optional ArtPackDirectory exercises
+-indexed artwork; AutoPackDirectory exercises the installed vanilla PNG folders.
+-See VALIDATION.md for the current result and in-game limitations.
++PaletteFile and a writable ResultsDirectory outside the source kit. Supply
++ItemTemplatesFile (DFU Assets/Resources/ItemTemplates.txt) for native item record/save
++checks. ArtPackDirectory optionally checks compatible indexed PNGs; AutoPackDirectory
++optionally checks the existing vanilla collection with generated schema 3 fixtures.
++No installed manifest or artwork is changed.
+ 
+-Tests use production code and real DFU/Harmony assemblies. Rendering callbacks
+-replace GPU upload only, keeping parsing, indexing, native dyes and layout real.
+-Schema 3 fixtures are generated for installed folders without modifying installed
+-manifests. Test fixture labels describing indexed/fixed input formats are not
+-accepted manifest modes. The runtime accepts schema 3 only.
++Alternatively, run `python DeveloperTests/run_tests.py` with `--unity-editor`,
++`--game-managed`, `--harmony`, `--palette` and `--results`. Optional `--item-templates`,
++`--art-pack` and `--auto-pack` enable the same extended checks. This runner uses
++direct process output files for hosts that cannot pipe Mono output through
++PowerShell. It requires Python 3 but no Python packages. Both runners use the real
++Unity Mono compiler, with warnings treated as errors. Keep results outside this kit.
+ 
+-Important failures include wrong target inference, lost palette slot identity,
+-extra cache work, hidden errors and malformed PNGs. The audit tool independently
+-checks pack authoring rules; it is not a replacement for these native-code tests.
++Checks.cs.txt retains the existing production regression suite. SharedChecks.cs.txt
++adds alias/source/render identity, bounded registration, conflicts, validation,
++selection and failure/reload scenarios. The native template checks construct real
++DFU item objects without Unity startup and exercise original getters, SetRace,
++Icons.TryGet and save serialization. They do not claim live event-timing coverage.
+ 
+-## Diagnostic wording in 0.1.6
++The renderer callback replaces only GPU upload. PNG decoding, palette conversion,
++native mask/dye calls and crop/layout run real code. Harmony hook ownership and
++logging use real installed assemblies. No test files are Unity build inputs.
+ 
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++One test expects the five archived sample PNGs in the supplied schema 3 Vanilla pack.
++These were restored into this development kit from the unchanged 0.1.6 source ZIP,
++because the loose baseline directory no longer contained them. VALIDATION.md records
++what ran; live graphics, Mod Builder export and measured performance remain separate.
++
++Run `python DeveloperTests/test_auditor.py "PATH/TO/ART_PAL.COL"` from a writable
++directory for seven pack-authoring checks. These require Pillow and clean up only
++their own temporary fixture directory. Tools/audit_packs.py intentionally reports
++invalid authoring entries as errors; the runtime skips bad entries and continues.
+--- a/DeveloperTests/Run-Tests.ps1
++++ b/DeveloperTests/Run-Tests.ps1
+@@ -6,11 +6,12 @@
+     [Parameter(Mandatory=$true)][string]$ResultsDirectory,
+     [switch]$CompileOnly,
+     [string]$ArtPackDirectory = '',
+-    [string]$AutoPackDirectory = ''
++    [string]$AutoPackDirectory = '',
++    [string]$ItemTemplatesFile = ''
+ )
+ $ErrorActionPreference = 'Stop'
+ $kit = Split-Path $PSScriptRoot -Parent
+-$source = Join-Path $kit 'Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source'
++$source = Join-Path $kit 'Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source'
+ $mono = Join-Path $UnityEditorDirectory 'Data/MonoBleedingEdge/bin/mono.exe'
+ $compiler = Join-Path $UnityEditorDirectory 'Data/MonoBleedingEdge/lib/mono/4.5/csc.exe'
+ foreach ($path in @($mono,$compiler,$HarmonyAssembly,$PaletteFile)) {
+@@ -32,11 +33,11 @@
+ 'PASS: all production source compiled against installed DFU, Unity, FullSerializer and Harmony assemblies.' | Tee-Object -FilePath (Join-Path $results 'compile.txt')
+ if ($CompileOnly) { return }
+ $exe = Join-Path $results 'Checks.exe'
+-& $mono $compiler /nologo /target:exe /warnaserror+ "/out:$exe" @references "/reference:$dll" (Join-Path $PSScriptRoot 'Checks.cs.txt')
++& $mono $compiler /nologo /target:exe /warnaserror+ "/out:$exe" @references "/reference:$dll" (Join-Path $PSScriptRoot 'Checks.cs.txt') (Join-Path $PSScriptRoot 'SharedChecks.cs.txt')
+ if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
+ $previousMonoPath = $env:MONO_PATH
+ try {
+     $env:MONO_PATH = "$GameManagedDirectory;$(Split-Path $HarmonyAssembly -Parent);$results"
+-    & $mono $exe (Join-Path $kit 'StreamingAssets/Textures/NeatFreaks') $PaletteFile (Join-Path $results 'Fixtures') (Split-Path $source -Parent) $ArtPackDirectory $AutoPackDirectory | Tee-Object -FilePath (Join-Path $results 'tests.txt')
++    & $mono $exe (Join-Path $kit 'StreamingAssets/Textures/NeatFreaks') $PaletteFile (Join-Path $results 'Fixtures') (Split-Path $source -Parent) $ArtPackDirectory $AutoPackDirectory $ItemTemplatesFile | Tee-Object -FilePath (Join-Path $results 'tests.txt')
+     if ($LASTEXITCODE -ne 0) { throw 'Developer tests failed.' }
+ } finally { $env:MONO_PATH = $previousMonoPath }
+--- /dev/null
++++ b/DeveloperTests/SharedChecks.cs.txt
+@@ -0,0 +1,231 @@
++using System;
++using System.IO;
++using System.Linq;
++using System.Collections.Generic;
++using System.Reflection;
++using DaggerfallConnect;
++using DaggerfallConnect.FallExe;
++using DaggerfallWorkshop;
++using DaggerfallWorkshop.Game.Items;
++using DaggerfallWorkshop.Game.Entity;
++using NeatFreaks;
++
++public static partial class Checks
++{
++    static string Shared(string folder, string sources = "235,236,237,238", string enabled = "true", string target = "clothing")
++    { return "{\"folder\":\""+folder+"\",\"source archives\":["+sources+"],\"auto-indexing enabled\":"+enabled+",\"palette-processing type\":\""+target+"\"}"; }
++    static string V4(params string[] entries)
++    { return "{\"schemaVersion\":4,\"archives\":["+string.Join(",",entries)+"]}"; }
++
++    static void SharedChecks(string[] args)
++    {
++        Test("Schema 4 aliases share one lazy source and render; reload releases each render once",()=>{
++            string dir=Pack("SharedSource"); Png(dir,"Female Clothing/3-0.png");
++            string json=V4(Shared("Female Clothing")); var notes=new List<string>();var warnings=new List<string>();
++            int renders=0;var releases=new List<int>(); DFBitmap first=null;
++            var lib=new IconLibrary<int>(palette,(p,d)=>{
++                if(first==null)first=p.Indexed;else Assert(object.ReferenceEquals(first,p.Indexed),"Alias decoded again");
++                return ++renders;
++            },releases.Add,warnings.Add,notes.Add);
++            lib.LoadManifest(dir,json); int image;
++            Assert(lib.Count==4&&lib.UniqueAssetCount==1&&lib.CachedCount==0&&renders==0,"Registration counts or eager rendering");
++            foreach(int a in new[]{235,236,237,238})Assert(lib.CountForArchive(a)==1,"Alias count");
++            Assert(lib.TryGet(235,3,DyeColors.Blue,out image)&&image==1,"First alias");
++            int quiet=notes.Count;
++            foreach(int a in new[]{236,237,238})Assert(lib.TryGet(a,3,DyeColors.Blue,out image)&&image==1,"Shared render missed");
++            Assert(notes.Count==quiet,"Cache hits logged");
++            Png(dir,"Female Clothing/3-0.png",new byte[]{1});
++            Assert(lib.TryGet(238,3,DyeColors.Red,out image)&&image==2,"Shared source reread for second dye");
++            Assert(notes.Count(x=>x.Contains("PNG decoded:"))==1&&notes.Count(x=>x.Contains("Auto-index complete:"))==1,"Decode/conversion repeated");
++            Assert(notes.Any(x=>x.Contains("request=238:3")&&x.Contains("shared=true")&&x.Contains("pack=")),"Routing evidence missing");
++            lib.Clear();lib.Clear();
++            Assert(releases.SequenceEqual(new[]{1,2})&&lib.UniqueAssetCount==0&&lib.CountForArchive(235)==0,"Double release or stale counts");
++            Png(dir,"Female Clothing/3-0.png");first=null;lib.LoadManifest(dir,json);
++            Assert(lib.TryGet(237,3,DyeColors.Blue,out image)&&image==3,"Reload reused old result");
++            Assert(notes.Count(x=>x.Contains("Auto-index complete:"))==2&&warnings.Count==0,"Reload did not reconvert cleanly");
++            lib.Clear();
++        });
++        Test("Schema 4 selection filters aliases before IO and follows all vanilla profiles",()=>{
++            string dir=Pack("SharedProfiles");
++            string[] names={"Female Clothing","Male Clothing","Female Armor","Male Armor","Female Weapons","Male Weapons","Female Artifacts","Male Artifacts"};
++            string[] groups={"235,236,237,238","239,240,241,242","245,246,247,248","249,250,251,252","233","234","433","432"};
++            foreach(string name in names)Png(dir,name+"/0-0.png",new byte[]{1});
++            string json=V4(names.Select((n,i)=>Shared(n,groups[i],"true",i<2?"clothing":"equipment")).ToArray());
++            foreach(var gender in new[]{Genders.Female,Genders.Male})foreach(var race in new[]{Races.Argonian,Races.DarkElf,Races.HighElf,Races.WoodElf,Races.Breton,Races.Nord,Races.Redguard,Races.Khajiit}) {
++                ArchiveSelection.Profile profile;Assert(ArchiveSelection.TryGetProfile(gender,race,out profile),"Profile");
++                int renders=0;var logs=new List<string>();var notes=new List<string>();
++                var lib=new IconLibrary<int>(palette,(p,d)=>++renders,_=>{},logs.Add,notes.Add,profile.Includes);
++                lib.LoadManifest(dir,json);
++                Assert(lib.Count==4&&lib.UniqueAssetCount==4&&lib.FilteredArchives==4&&renders==0,"Wrong profile registration or eager decode");
++                Assert(notes.Count(x=>x.StartsWith("Archive discovered:"))==4,"Shared folder enumerated more than once");
++                foreach(int a in new[]{profile.Clothing,profile.Armor,profile.Weapons,profile.Artifacts})Assert(lib.CountForArchive(a)==1,"Active alias missing");
++                Assert(logs.Count==0,"Corrupt lazy payload read during scan");lib.Clear();
++            }
++            var warnings=new List<string>();int selected=235;var filtered=new IconLibrary<int>(palette,(p,d)=>1,_=>{},warnings.Add,null,a=>a==selected);
++            filtered.LoadManifest(dir,V4(Shared("Missing male folder","239,240,241,242"),Shared(names[0])));
++            Assert(filtered.Count==1&&warnings.Count==0,"Inactive missing folder touched");
++            filtered.Clear();selected=236;filtered.LoadManifest(dir,V4(Shared(names[0])));
++            Assert(filtered.CountForArchive(235)==0&&filtered.CountForArchive(236)==1,"Selection reload kept previous alias");
++        });
++        Test("Schema 4 rejects unsafe folders, unknown or unrelated archives and malformed controls",()=>{
++            foreach(string valid in new[]{"Female Clothing","235-(Shared Clothing)","Armor.Blue"})ArchiveSelection.ValidateSharedFolder(valid);
++            foreach(string invalid in new[]{"", ".", "..", "../x", "x/y", "x\\y", "C:x", " x", "x ", "x.", "x\n", "CON", "nul.txt", "LPT1", "COM9", "a*b",new string('x',256)})
++                Reject(()=>ArchiveSelection.ValidateSharedFolder(invalid));
++            string dir=Pack("InvalidShared");Png(dir,"Art/0-0.png");
++            var rows=new List<string>();
++            foreach(string sources in new[]{"", "235,235", "235,239", "235,245", "233,234", "432,433", "244", "112350", "-1", "\"235\"", "235.0", "true", "null", "235,236,237,238,235"})rows.Add(Shared("Art",sources));
++            rows.Add(Shared("Art").Replace("\"source archives\":[235,236,237,238],",""));
++            rows.Add(Shared("Art").Replace("[235,236,237,238]","235"));
++            rows.Add(Shared("Art",enabled:"null"));rows.Add(Shared("Art",target:"unknown"));
++            rows.Add(Shared("Art").Replace("{","{\"mode\":\"auto\","));
++            foreach(string row in rows) {var logs=new List<string>();var lib=Library(logs);lib.LoadManifest(dir,V4(row));Assert(lib.Count==0&&logs.Count==1,"Invalid shared declaration not isolated: "+row);}
++            foreach(string version in new[]{"2","5","\"4\"","4.5"})Reject(()=>Library(new List<string>()).LoadManifest(dir,V4(Shared("Art")).Replace("\"schemaVersion\":4","\"schemaVersion\":"+version)));
++            foreach(string enabled in new[]{"true","false","\"TRUE\"","\"fAlSe\""})foreach(string target in new[]{"clothing","EQUIPMENT"}) {
++                IconProcessing used=IconProcessing.Artifact;var lib=Library(new List<string>(),render:(p,d)=>{used=p.Processing;return 1;});
++                lib.LoadManifest(dir,V4(Shared("Art",enabled:enabled,target:target)));int image;
++                Assert(lib.TryGet(236,0,DyeColors.Blue,out image)&&used==(target=="clothing"?IconProcessing.Clothing:IconProcessing.WeaponsAndArmor),"Schema 4 boolean/target rule differs");
++            }
++        });
++        Test("Schema 3 and 4 conflicts retain first routes while accepting nonconflicting aliases",()=>{
++            string parent=Path.Combine(fixtures,"MixedRoot"), a=Path.Combine(parent,"A"),b=Path.Combine(parent,"B");
++            Directory.CreateDirectory(a);Directory.CreateDirectory(b);
++            Png(a,"235/3-0.png");Png(b,"Shared/3-0.png");
++            File.WriteAllText(Path.Combine(a,"pack.json"),Manifest(Archive()));
++            File.WriteAllText(Path.Combine(b,"pack.json"),V4(Shared("Shared")));
++            var seen=new List<DFBitmap>();var logs=new List<string>();int releases=0;
++            var lib=new IconLibrary<int>(palette,(p,d)=>{seen.Add(p.Indexed);return seen.Count;},_=>releases++,logs.Add);
++            lib.LoadDirectory(parent);int x=0,y=0;
++            Assert(lib.Count==4&&lib.UniqueAssetCount==2,"Conflict lost nonconflicting aliases");
++            Assert(lib.TryGet(235,3,DyeColors.Blue,out x)&&lib.TryGet(236,3,DyeColors.Blue,out y)&&x!=y,"First pack did not win");
++            int z;Assert(lib.TryGet(237,3,DyeColors.Blue,out z)&&z==y,"Remaining aliases did not share");
++            Assert(logs.Count==1&&logs[0].Contains("Duplicate mapping 235:3")&&logs[0].Contains(a),"Conflict source not visible");
++            lib.Clear();Assert(releases==2,"Alias release duplicated");
++            // The same file in separate declarations can intentionally have different rules.
++            lib.LoadManifest(b,V4(Shared("Shared","235","false","clothing"),Shared("Shared","236","false","equipment")));
++            Assert(lib.UniqueAssetCount==2&&lib.TryGet(235,3,DyeColors.Blue,out x)&&lib.TryGet(236,3,DyeColors.Blue,out y)&&x!=y,"Declaration cache collision");lib.Clear();
++        });
++        Test("512 cap counts active addresses including aliases and accepts a bounded partial declaration",()=>{
++            string dir=Pack("SharedCap");for(int r=0;r<129;r++)Png(dir,"Shared/"+r+"-0.png",new byte[]{1});
++            var notes=new List<string>();var lib=new IconLibrary<int>(palette,(p,d)=>1,_=>{},notes.Add);
++            lib.LoadManifest(dir,V4(Shared("Shared")));
++            Assert(lib.Count==512&&lib.UniqueAssetCount==128&&lib.CachedCount==0,"Cap became an asset cap or decoded eagerly");
++            foreach(int a in new[]{235,236,237,238})Assert(lib.CountForArchive(a)==128,"Alias budget wrong");
++            lib.Clear();for(int r=0;r<511;r++)Png(dir,"233/"+r+"-0.png",new byte[]{1});
++            lib.LoadManifest(dir,Manifest(Archive("233")));lib.LoadManifest(dir,V4(Shared("Shared")));
++            Assert(lib.Count==512&&lib.CountForArchive(235)==1&&lib.CountForArchive(236)==0&&lib.UniqueAssetCount==512,"Partial final declaration overran budget");lib.Clear();
++        });
++        Test("Shared native processing preserves dye/artifact separation and source pixels",()=>{
++            string dir=Pack("SharedNative");byte[] indices={0,255,96,111,112,127};
++            byte[] png=MakePng(indices,3,2,3,0,paletteRGB,new byte[]{0});Png(dir,"Art/0-0.png",png);
++            foreach(bool convert in new[]{false,true})foreach(string target in new[]{"clothing","equipment"}) {
++                int rendered=0;var notes=new List<string>();var sources=new List<DFBitmap>();
++                var lib=new IconLibrary<PngIcon>(palette,(p,d)=>{rendered++;sources.Add(p.Indexed);return Icons.PrepareForRender(p,d,notes.Add);},_=>{},notes.Add,notes.Add);
++                lib.LoadManifest(dir,V4(Shared("Art",enabled:convert?"true":"false",target:target)));
++                var baseIcon=PngIcon.Decode(png,false,palette,!convert);if(convert)baseIcon=AutoIndexer.Convert(baseIcon,palette,_=>{});
++                byte[] original=(byte[])baseIcon.Indexed.Data.Clone();PngIcon actual,alias;
++                foreach(bool artifact in new[]{false,true})foreach(var dye in new[]{DyeColors.Red,DyeColors.Steel,DyeColors.Silver}) {
++                    Assert(lib.TryGet(235,0,dye,out actual,artifact)&&lib.TryGet(238,0,dye,out alias,artifact)&&object.ReferenceEquals(actual,alias),"Alias render not reused");
++                    var native=DaggerfallWorkshop.Utility.ImageProcessing.ChangeMask(baseIcon.Indexed);
++                    if(!(artifact&&target=="equipment"))native=DaggerfallWorkshop.Utility.ImageProcessing.ChangeDye(native,dye,target=="clothing"?DyeTargets.Clothing:DyeTargets.WeaponsAndArmor);
++                    var expected=IconLayout.Prepare(new PngIcon{Width=3,Height=2,Indexed=native});
++                    Assert(actual.Width==expected.Width&&actual.Height==expected.Height&&actual.Indexed.Data.SequenceEqual(expected.Indexed.Data),"Native output/crop changed");
++                }
++                Assert(sources.All(x=>object.ReferenceEquals(x,sources[0])&&x.Data.SequenceEqual(original)),"Source mutated or duplicated");
++                Assert(rendered==(target=="equipment"?4:3),"Artifact/material cache separation");lib.Clear();
++            }
++            var rgba=MakePng(new byte[]{10,20,30,128,1,2,3,0},2,1,6);Png(dir,"Raw/0-0.png",rgba);
++            int count=0;var raw=new IconLibrary<PngIcon>(palette,(p,d)=>{count++;return Icons.PrepareForRender(p,d,_=>{});},_=>{},_=>{});
++            raw.LoadManifest(dir,V4(Shared("Raw",enabled:"false")));PngIcon r1,r2;
++            Assert(raw.TryGet(235,0,DyeColors.Red,out r1)&&raw.TryGet(238,0,DyeColors.Blue,out r2)&&object.ReferenceEquals(r1,r2)&&count==1,"RGBA cache split");
++            Assert(r1.Width==3&&r1.Height==3&&r1.FixedPixels.Any(p=>p.r==10&&p.g==20&&p.b==30&&p.a==128),"RGBA alpha/crop changed");raw.Clear();
++        });
++        Test("Shared broken, missing and blank assets fall back once; reload retries all aliases",()=>{
++            foreach(string failure in new[]{"missing","corrupt","blank","renderer"}) {
++                string dir=Pack("SharedFailure"+failure);Png(dir,"Art/0-0.png",failure=="blank"?MakePng(new byte[]{0,0,0,0},1,1,6):sample);Png(dir,"Art/1-0.png");
++                var logs=new List<string>();bool failRender=failure=="renderer";
++                var lib=new IconLibrary<PngIcon>(palette,(p,d)=>{if(failRender)throw new InvalidOperationException("test render failure");return Icons.PrepareForRender(p,d,_=>{});},_=>{},logs.Add);
++                lib.LoadManifest(dir,V4(Shared("Art")));
++                if(failure=="missing")File.Delete(Path.Combine(dir,"Art/0-0.png"));
++                if(failure=="corrupt")Png(dir,"Art/0-0.png",new byte[]{1});
++                PngIcon image;foreach(int a in new[]{235,236,237,238})Assert(!lib.TryGet(a,0,DyeColors.Blue,out image),"Broken alias accepted");
++                Assert(logs.Count==1,"Shared failure spammed");failRender=false;
++                Assert(lib.TryGet(235,1,DyeColors.Blue,out image),"Neighbour poisoned");
++                lib.Clear();Png(dir,"Art/0-0.png");lib.LoadManifest(dir,V4(Shared("Art")));
++                Assert(lib.TryGet(238,0,DyeColors.Blue,out image),"Reload failed to repair aliases");lib.Clear();
++            }
++        });
++        if(args.Length>6&&!string.IsNullOrEmpty(args[6])) NativeRecordChecks(args[6]);
++        else Console.WriteLine("Vanilla template/record integration checks: SKIPPED (supply ItemTemplatesFile).");
++    }
++
++    // Populate a real DFU item with its real template without starting Unity's
++    // singleton. Native getters and save serialization still run unmodified.
++    static DaggerfallUnityItem FixtureItem(ItemTemplate template,ItemGroups group,int archive,int variant=0)
++    {
++        var item=(DaggerfallUnityItem)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(DaggerfallUnityItem));
++        Action<string,object> set=(n,v)=>typeof(DaggerfallUnityItem).GetField(n,BindingFlags.Instance|BindingFlags.NonPublic).SetValue(item,v);
++        set("cachedItemTemplate",template);set("itemGroup",group);set("cachedItemGroup",group);set("groupIndex",0);set("cachedGroupIndex",0);
++        set("playerTextureArchive",archive);set("playerTextureRecord",template.playerTextureRecord);set("currentVariant",variant);
++        set("worldTextureArchive",template.worldTextureArchive);set("worldTextureRecord",template.worldTextureRecord);
++        var repair=typeof(DaggerfallUnityItem).GetField("repairData",BindingFlags.Instance|BindingFlags.NonPublic);repair.SetValue(item,Activator.CreateInstance(repair.FieldType));
++        item.dyeColor=DyeColors.Blue;return item;
++    }
++    static string Saved(DaggerfallUnityItem item)
++    {
++        FullSerializer.fsData data;var serializer=new FullSerializer.fsSerializer();
++        Assert(serializer.TrySerialize(item.GetSaveData(),out data).Succeeded,"Serialize item snapshot");
++        return FullSerializer.fsJsonPrinter.CompressedJson(data);
++    }
++    static void NativeRecordChecks(string templatesFile)
++    {
++        Test("Real vanilla templates keep record meaning across races; NF leaves saved item data untouched",()=>{
++            FullSerializer.fsData data;Assert(FullSerializer.fsJsonParser.Parse(File.ReadAllText(templatesFile),out data).Succeeded,"Read native templates");
++            ItemTemplate[] templates=null;Assert(new FullSerializer.fsSerializer().TryDeserialize(data,ref templates).Succeeded,"Deserialize native templates");
++            string dir=Pack("NativeRecords");
++            for(int record=0;record<120;record++)Png(dir,"Art/"+record+"-0.png");
++            int renders=0;var lib=new IconLibrary<ImageData>(palette,(p,d)=>new ImageData{width=++renders},_=>{},m=>{throw new Exception(m);});
++            var flags=BindingFlags.Static|BindingFlags.NonPublic;var f=typeof(Icons).GetField("library",flags);var pending=typeof(Icons).GetField("selectionPending",flags);
++            object previous=f.GetValue(null),oldPending=pending.GetValue(null);
++            int checkedItems=0,cloaks=0;
++            try {
++                f.SetValue(null,lib);pending.SetValue(null,false);
++                foreach(var template in templates.Where(t=>t.playerTextureArchive==235||t.playerTextureArchive==239||t.playerTextureArchive==249)) {
++                    ItemGroups group=template.playerTextureArchive==235?ItemGroups.WomensClothing:template.playerTextureArchive==239?ItemGroups.MensClothing:ItemGroups.Armor;
++                    int[] bases=group==ItemGroups.Armor?new[]{245,249}:new[]{template.playerTextureArchive};
++                    foreach(int firstArchive in bases) {
++                        lib.Clear();lib.LoadManifest(dir,V4(Shared("Art",string.Join(",",Enumerable.Range(firstArchive,4)),"false")));
++                        foreach(int variant in Enumerable.Range(0,Math.Max(1,(int)template.variants))) {
++                            ImageData first=default(ImageData);
++                            foreach(var race in new[]{Races.Argonian,Races.HighElf,Races.Nord,Races.Khajiit}) {
++                                var item=FixtureItem(template,group,firstArchive,variant);ItemBuilder.SetRace(item,race);
++                                string before=Saved(item);int nativeRecord=item.InventoryTextureRecord;
++                                bool cloak=(group==ItemGroups.MensClothing&&(template.index==(int)MensClothing.Casual_cloak||template.index==(int)MensClothing.Formal_cloak))||(group==ItemGroups.WomensClothing&&(template.index==(int)WomensClothing.Casual_cloak||template.index==(int)WomensClothing.Formal_cloak));
++                                Assert(nativeRecord==template.playerTextureRecord+(template.variants>0?variant+(cloak?1:0):0),"Native variant/cloak convention differs");
++                                ImageData image;Assert(Icons.TryGet(item,out image),"Native record did not resolve: "+template.index+":"+nativeRecord);
++                                if(race==Races.Argonian)first=image;else Assert(image.width==first.width,"Body alias changed record or render");
++                                Assert(Saved(item)==before,"NF changed item/save data");checkedItems++;if(cloak)cloaks++;
++                            }
++                        }
++                    }
++                }
++                var katana=templates.Single(t=>t.index==(int)Weapons.Katana);
++                lib.Clear();lib.LoadManifest(dir,V4(Shared("Art","233","false","equipment")));
++                var sword=FixtureItem(katana,ItemGroups.Weapons,233);ImageData direct,through;string swordBefore=Saved(sword);
++                Assert(lib.TryGet(233,sword.InventoryTextureRecord+1,sword.dyeColor,out direct)&&Icons.TryGet(sword,out through)&&direct.width==through.width,"Katana correction lost");
++                Assert(Saved(sword)==swordBefore,"Katana changed");
++                lib.Clear();lib.LoadManifest(dir,V4(Shared("Art","432","false","equipment")));
++                var artifact=FixtureItem(katana,ItemGroups.Weapons,432);artifact.flags=0x800;
++                typeof(DaggerfallUnityItem).GetField("playerTextureRecord",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(artifact,20);
++                // A non-katana artifact template avoids the unrelated katana correction.
++                var artifactTemplate=katana;artifactTemplate.index=(int)Weapons.Dagger;
++                typeof(DaggerfallUnityItem).GetField("cachedItemTemplate",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(artifact,artifactTemplate);
++                artifact.WorldTextureArchive=432;artifact.WorldTextureRecord=20;string artifactBefore=Saved(artifact);
++                Assert(artifact.InventoryTextureRecord==20&&Icons.TryGet(artifact,out through),"Artifact stored record lost");
++                Assert(Saved(artifact)==artifactBefore,"Artifact/world/save fields changed");
++                var custom=katana;custom.index=ItemHelper.LastDFTemplate+1;Assert(!Icons.TryGet(FixtureItem(custom,ItemGroups.Weapons,233),out through),"Custom item restriction removed");
++                Assert(checkedItems>0&&cloaks>0,"Native templates not exercised");
++                Console.WriteLine("Native item requests checked: "+checkedItems+"; cloak requests: "+cloaks+"; plus katana/artifact/custom eligibility.");
++            } finally {lib.Clear();f.SetValue(null,previous);pending.SetValue(null,oldPending);}
++        });
++    }
++}
+--- /dev/null
++++ b/DeveloperTests/run_tests.py
+@@ -0,0 +1,75 @@
++"""Compile and run the real DFU/Unity assembly checks without PowerShell pipelines.
++
++Requires Python 3 and the same local reference files as Run-Tests.ps1. Results are
++written outside the source kit so compiled test binaries cannot enter a mod build.
++"""
++import argparse
++import os
++from pathlib import Path
++import subprocess
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    for name in ('unity-editor', 'game-managed', 'harmony', 'palette', 'results'):
++        parser.add_argument('--' + name, type=Path, required=True)
++    for name in ('art-pack', 'auto-pack', 'item-templates'):
++        parser.add_argument('--' + name, default='')
++    parser.add_argument('--compile-only', action='store_true')
++    args = parser.parse_args()
++    kit = Path(__file__).resolve().parents[1]
++    results = args.results.resolve()
++    if results == kit or kit in results.parents:
++        parser.error('--results must be outside the source kit')
++    results.mkdir(parents=True, exist_ok=True)
++    mono_root = args.unity_editor / 'Data/MonoBleedingEdge'
++    mono = mono_root / 'bin/mono.exe'
++    compiler = mono_root / 'lib/mono/4.5/csc.exe'
++    refs = [args.game_managed / name for name in (
++        'Assembly-CSharp.dll', 'Assembly-CSharp-firstpass.dll',
++        'FullSerializer - Unity.dll', 'UnityEngine.CoreModule.dll')]
++    refs.append(args.harmony)
++    for path in [mono, compiler, args.palette, *refs]:
++        if not path.is_file():
++            parser.error('Missing input: ' + str(path))
++    source = kit / 'Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source'
++    dll = results / 'NeatFreaks.dll'
++    exe = results / 'Checks.exe'
++    references = ['/reference:' + str(path) for path in refs]
++    # Game assemblies belong to the test process. Exposing them to the compiler
++    # can hide its own framework assemblies and fail before compilation starts.
++    compile_env = os.environ.copy()
++    compile_env.pop('MONO_PATH', None)
++    test_env = compile_env.copy()
++    test_env['MONO_PATH'] = os.pathsep.join(map(str, (
++        args.game_managed.resolve(), args.harmony.resolve().parent, results)))
++
++    def run(name, command, env, success):
++        output = results / name
++        with output.open('w', encoding='utf-8') as stream:
++            completed = subprocess.run(list(map(str, command)), env=env,
++                                       stdout=stream, stderr=subprocess.STDOUT)
++        print(output.read_text(encoding='utf-8-sig'), end='', flush=True)
++        if completed.returncode:
++            raise SystemExit(completed.returncode)
++        if success:
++            with output.open('a', encoding='utf-8') as stream:
++                stream.write(success + '\n')
++            print(success, flush=True)
++
++    run('compile.txt', [mono, compiler, '/nologo', '/target:library', '/warnaserror+',
++        '/out:' + str(dll), *references, *sorted(source.glob('*.cs'))], compile_env,
++        'PASS: production compiled against DFU, Unity, FullSerializer and Harmony; warnings are errors.')
++    if args.compile_only:
++        return
++    run('compile-tests.txt', [mono, compiler, '/nologo', '/target:exe', '/warnaserror+',
++        '/out:' + str(exe), *references, '/reference:' + str(dll),
++        kit / 'DeveloperTests/Checks.cs.txt', kit / 'DeveloperTests/SharedChecks.cs.txt'],
++        compile_env, 'PASS: developer checks compiled; warnings are errors.')
++    run('tests.txt', [mono, exe, kit / 'StreamingAssets/Textures/NeatFreaks',
++        args.palette, results / 'Fixtures', source.parent,
++        args.art_pack, args.auto_pack, args.item_templates], test_env, '')
++
++
++if __name__ == '__main__':
++    main()
+--- /dev/null
++++ b/DeveloperTests/test_auditor.py
+@@ -0,0 +1,132 @@
++"""Check the pack-maker auditor independently of the runtime tests (requires Pillow)."""
++import importlib.util
++import json
++from pathlib import Path
++import shutil
++import sys
++import unittest
++import uuid
++
++sys.dont_write_bytecode = True
++KIT = Path(__file__).resolve().parents[1]
++spec = importlib.util.spec_from_file_location('audit_packs', KIT / 'Tools/audit_packs.py')
++auditor = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(auditor)
++PALETTE = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else None
++SAMPLE = KIT / 'Examples/SharedSample'
++PIXELS = (SAMPLE / 'Female Clothing/16-0.png').read_bytes()
++
++
++class AuditorChecks(unittest.TestCase):
++    def setUp(self):
++        # Inherit the workspace ACL. Python's private temp-directory ACL can exclude
++        # restricted Windows test processes even inside a writable workspace.
++        self.parent = Path.cwd().resolve()
++        self.root = self.parent / ('nf017-auditor-' + uuid.uuid4().hex)
++        self.root.mkdir()
++
++    def tearDown(self):
++        self.root.resolve().relative_to(self.parent)
++        shutil.rmtree(self.root)
++
++    def pack(self, name, declarations, schema=4):
++        directory = self.root / name
++        directory.mkdir(exist_ok=True)
++        (directory / 'pack.json').write_text(json.dumps(
++            dict(schemaVersion=schema, archives=declarations)), encoding='utf-8')
++        return directory
++
++    def entry(self, **overrides):
++        value = {'folder': 'Female Clothing', 'source archives': [235, 236, 237, 238],
++                 'auto-indexing enabled': True, 'palette-processing type': 'clothing'}
++        value.update(overrides)
++        return value
++
++    def art(self, pack, folder, count=1):
++        directory = pack / folder
++        directory.mkdir(exist_ok=True)
++        for record in range(count):
++            (directory / f'{record}-0.png').write_bytes(PIXELS)
++
++    def test_schema3_sample(self):
++        shutil.copytree(KIT / 'StreamingAssets/Textures/NeatFreaks/Vanilla', self.root / 'Vanilla')
++        report = auditor.audit(self.root, PALETTE)
++        self.assertTrue(report['ok'], report['errors'])
++        self.assertEqual((report['mapping_count'], report['inspected_assets']), (5, 5))
++
++    def test_shared_sample_and_selection(self):
++        shutil.copytree(SAMPLE, self.root / 'Shared')
++        report = auditor.audit(self.root, PALETTE)
++        self.assertTrue(report['ok'], report['errors'])
++        self.assertEqual((report['mapping_count'], report['inspected_assets']), (20, 5))
++        selected = auditor.audit(self.root, PALETTE, 237)
++        self.assertEqual((selected['mapping_count'], selected['inspected_assets']), (5, 5))
++        self.assertEqual(selected['icons'][0]['mappings'][0][0], 237)
++        missing_folder = (self.root / 'Shared/Female Clothing').resolve()
++        missing_folder.relative_to(self.root.resolve())
++        shutil.rmtree(missing_folder)
++        irrelevant = auditor.audit(self.root, PALETTE, 249)
++        self.assertTrue(irrelevant['ok'], irrelevant['errors'])
++        self.assertEqual(irrelevant['mapping_count'], 0)
++
++    def test_complete_template(self):
++        declarations = json.loads((KIT / 'Examples/SharedVanilla/pack.json').read_text())['archives']
++        pack = self.pack('Template', declarations)
++        for entry in declarations:
++            self.art(pack, entry['folder'])
++        report = auditor.audit(self.root, PALETTE)
++        self.assertTrue(report['ok'], report['errors'])
++        self.assertEqual((report['mapping_count'], report['inspected_assets']), (20, 8))
++
++    def test_rejected_authoring_values(self):
++        for field, invalid in (
++            ('folder', '../outside'), ('folder', 'C:\\outside'), ('folder', 'CON.txt'),
++            ('folder', 'trailing.'), ('folder', ' spaced '), ('folder', 'nested/child'),
++            ('source archives', [235, 235]), ('source archives', [235, 245]),
++            ('source archives', [233, 234]), ('source archives', [999]),
++            ('source archives', []), ('source archives', [True]),
++            ('source archives', ['235']), ('source archives', [235.0]),
++            ('auto-indexing enabled', 'yes'), ('auto-indexing enabled', 1),
++            ('palette-processing type', 'auto'), ('mode', 'indexed')):
++            with self.subTest(field=field, invalid=invalid):
++                self.pack('Invalid', [self.entry(**{field: invalid})])
++                self.assertFalse(auditor.audit(self.root, PALETTE)['ok'])
++        self.pack('Invalid', [self.entry()], schema=2)
++        self.assertFalse(auditor.audit(self.root, PALETTE)['ok'])
++
++    def test_boolean_and_processing_choices(self):
++        pack = self.pack('Choice', [self.entry(**{
++            'auto-indexing enabled': 'TrUe', 'palette-processing type': 'EqUiPmEnT'})])
++        self.art(pack, 'Female Clothing')
++        report = auditor.audit(self.root, PALETTE)
++        self.assertTrue(report['ok'], report['errors'])
++        self.assertEqual(report['icons'][0]['palette_processing_type'], 'equipment')
++
++    def test_duplicate_first_definition_wins(self):
++        first = self.pack('A', [{'folder': '235', 'auto-indexing enabled': False,
++                               'palette-processing type': 'clothing'}], schema=3)
++        self.art(first, '235')
++        second = self.pack('B', [self.entry()])
++        self.art(second, 'Female Clothing')
++        report = auditor.audit(self.root, PALETTE)
++        self.assertFalse(report['ok'])
++        self.assertIn('Duplicate mapping', report['errors'][0])
++        self.assertEqual(report['mapping_count'], 4)
++        self.assertEqual(report['icons'][0]['pack'], 'A')
++        self.assertEqual(report['icons'][1]['mappings'], [[236, 0], [237, 0], [238, 0]])
++
++    def test_mapping_limit_and_bad_png(self):
++        pack = self.pack('Limit', [self.entry()])
++        self.art(pack, 'Female Clothing', 129)
++        report = auditor.audit(self.root, PALETTE)
++        self.assertFalse(report['ok'])
++        self.assertEqual((report['mapping_count'], report['inspected_assets']), (512, 128))
++        self.assertTrue(any('512 active-mapping' in error for error in report['errors']))
++        (pack / 'Female Clothing/0-0.png').write_bytes(b'not a png')
++        self.assertTrue(any('Bad PNG signature' in error for error in auditor.audit(self.root, PALETTE)['errors']))
++
++
++if __name__ == '__main__':
++    if PALETTE is None:
++        raise SystemExit('Usage: python test_auditor.py PATH/TO/ART_PAL.COL')
++    unittest.main(verbosity=2)
+--- a/Examples/README.md
++++ b/Examples/README.md
+@@ -1,60 +1,10 @@
+-# Neat Freaks pack format - schema 3
++# Manifest examples
+ 
+-Keep this README beside pack.json. JSON has no comments, so instructions live here
+-instead of making a working manifest invalid. Field names must match exactly.
++Existing Vanilla-*.json examples remain schema 3 for numeric/labelled folders.
++They are templates for an existing collection, not a full bundled art pack.
+ 
+-```json
+-{
+-  "schemaVersion": 3,
+-  "archives": [
+-    {
+-      "folder": "233-(Female Weapons)",
+-      "auto-indexing enabled": true,
+-      "palette-processing type": "equipment"
+-    }
+-  ]
+-}
+-```
+-
+-The folder is relative to this pack and must match its on-disk name. Numeric names
+-such as 233 also work. Put static record-0.png files directly inside each archive
+-folder. The number selects images; the label is for people. Processing is selected
+-by the JSON property, not inferred from that number. Existing player race/gender
+-filtering and vanilla-item eligibility still apply; this is not custom-item support.
+-
+-- auto-indexing enabled: true converts RGB colours to DFU palette slots once per
+-  loaded icon. Exact matches come first, nearest colours otherwise, lowest-slot
+-  ties. Transparent pixels become slot 0; exact opaque mask-black becomes 255.
+-- false preserves existing indexes only if the PNG has all 256 ART_PAL.COL colours
+-  in order and only slot 0 is transparent. Compatible mask slot 255 is supported.
+-  RGB/RGBA and incompatible indexed palettes retain their original colours/alpha
+-  and bypass native palette processing. No implicit conversion is performed.
+-- palette-processing type: clothing selects native mask removal then Clothing
+-  dye slots 96-111. equipment selects mask removal then WeaponsAndArmor slots
+-  112-127. Actual artifact items using equipment get mask removal without metal
+-  dyeing, matching DFU. Choosing clothing explicitly selects clothing processing.
+-  These choices affect indexed sources; unchanged RGB images have no dye slots.
+-
+-Prefer real JSON booleans true/false. Quoted "TRUE", "False" and other casing also
+-work. Processing values are case-insensitive. Bare TRUE/FALSE are not valid JSON.
+-Numbers, null, yes/no, missing fields and unknown targets are rejected. Trailing
+-commas/comments should not be used. Do not include the old mode property.
+-
+-Schema 2 is no longer accepted. Migration requires schemaVersion 3 and replacing
+-each mode: auto -> true; indexed -> false. Old fixed RGB/RGBA art -> false. An old
+-fixed PNG with a compatible DFU palette will now process; export that PNG as RGBA
+-if its unchanged appearance is intended. Choose clothing/equipment explicitly.
+-
+-Reload from HUD with neatfreaks reload after editing. Conversion and render caches
+-clear on reload; disk PNGs are not rewritten. Enable both logging checkboxes for
+-source format, selected target and processing/bypass details. Unreadable icons
+-fall back to DFU; a rejected manifest has no registered replacements.
+-
+-## Diagnostic wording in 0.1.6
+-
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++SharedVanilla/pack.json is schema 4: eight artwork folders cover all twenty supported
++vanilla archives. Its adjacent README explains placement, selection and constraints.
++SharedSample/pack.json is a small runnable demonstration using the five original
++clothing sample PNGs. Install at most the examples you intend to test; first-wins
++duplicate handling applies when another pack covers the same addresses.
+--- /dev/null
++++ b/Examples/SharedSample/README.md
+@@ -0,0 +1,112 @@
++# Neat Freaks pack format: schemas 3 and 4
++
++Schema 4 separates the folder containing artwork from the vanilla archive IDs
++that request it. This lets one female or male clothing/armor folder serve all
++four body types. It does not change item records, paperdolls or save data.
++
++```json
++{
++  "schemaVersion": 4,
++  "archives": [
++    {
++      "folder": "Female Clothing",
++      "source archives": [235, 236, 237, 238],
++      "auto-indexing enabled": true,
++      "palette-processing type": "clothing"
++    }
++  ]
++}
++```
++
++Put `record-0.png` files directly inside that folder. For example, a request for
++237:3 uses Female Clothing/3-0.png. There is no record renumbering. All source
++archives in an entry share its file set and processing settings.
++
++## Supported declarations
++
++| Artwork | Allowed source archives in one entry |
++|---|---|
++| Female clothing | Any nonempty subset of 235, 236, 237, 238 |
++| Male clothing | Any nonempty subset of 239, 240, 241, 242 |
++| Female armor | Any nonempty subset of 245, 246, 247, 248 |
++| Male armor | Any nonempty subset of 249, 250, 251, 252 |
++| Female weapons | 233 alone |
++| Male weapons | 234 alone |
++| Female artifacts | 433 alone |
++| Male artifacts | 432 alone |
++
++Use integer IDs, with no duplicates. Do not mix families: equal record numbers
++across unrelated categories/genders do not establish equivalent items. This
++restriction defines vanilla record sharing, not the palette-processing policy.
++The author still chooses clothing/equipment independently.
++
++The player profile still selects four relevant archives. A shared entry is scanned
++once when it includes a selected archive, and only selected request addresses are
++registered. A female Human therefore registers 237 requests from Female Clothing;
++the other three aliases do not spend her active mapping budget. Reload after
++changing race/gender by console. Female-only packs do not replace male items.
++
++## Folder and file rules
++
++Schema 4 folder names are safe single directory components relative to pack.json.
++Spaces and labels such as Female Clothing or 235-(Shared Clothing) are fine.
++Absolute paths, separators, traversal, control characters, reserved Windows names,
++outer whitespace and trailing dots are rejected. Symbolic links and junctions are
++unsupported, including parent directories. Numeric folder labels have no routing
++meaning in schema 4: source archives is authoritative.
++
++File numbers are canonical decimal without leading zeros; extension case is
++ignored. Only frame 0 is supported. No nested PNG search or animation is added.
++PNG inputs remain non-interlaced 8-bit indexed/RGB/RGBA, 1..256 pixels per side,
++at most 4 MiB. Manifests are at most 256 KiB with 1..128 entries; discovery considers
++at most 128 packs. No limits were increased for this feature.
++
++There are at most 512 ACTIVE REQUEST MAPPINGS across all packs. This is not a
++unique-image or rendered-variant cap. If several active aliases point to one image,
++each address counts. At the cap, existing routes remain; later routes are skipped.
++Registration can retain only part of an entry when the remaining budget is small.
++
++Packs/files use ordinal name sorting, declarations use JSON order, and aliases use
++their listed order. The first definition for an archive:record wins. Later conflicts
++are logged; nonconflicting aliases still register. There is no automatic preference
++for an exact/race-specific entry over a shared entry, and no fallback to a losing
++definition if the winning file fails. Arrange packs/declarations deliberately.
++
++## Colour controls (unchanged)
++
++- auto-indexing enabled=true converts colours once per loaded asset using ART_PAL.COL:
++  exact RGB match, otherwise closest squared RGB distance; lowest eligible slot wins
++  ties. Alpha below 128 becomes slot 0. Exact opaque mask-black becomes slot 255.
++- false preserves existing indexes only when all 256 DFU palette colours are in the
++  correct order, index 0 is transparent and all other indexes are opaque. Other
++  PNGs retain their colours/alpha and skip native mask/dye processing.
++- palette-processing type=clothing uses ChangeMask followed by Clothing dye slots
++  96..111. equipment uses ChangeMask followed by WeaponsAndArmor slots 112..127.
++  Actual artifacts using equipment skip ordinary material dyeing after mask removal.
++  Explicit clothing processing still selects clothing behaviour.
++
++Real JSON booleans true/false are preferred; quoted mixed-case values such as
++"TRUE" and "False" also work. Processing values are case-insensitive; field names
++must match exactly. Do not use mode, yes/no, numeric booleans, null, comments or
++trailing commas. Instructions live in this README so the manifest stays valid JSON.
++
++## Existing packs and reload
++
++Schema 3 remains supported unchanged: folder is numeric or archive-(description),
++and that number supplies its one source archive. Its two colour controls are the
++same. Schema 2 remains rejected. No automatic migration or installed-file rewriting
++occurs. To opt in, set schemaVersion to 4, add source archives to every entry, and
++point folder at the artwork you actually want to share. Schema 4-only declarations
++must not be placed in a schema 3 manifest.
++
++Close inventory/trade windows and run `neatfreaks reload` from the HUD after edits.
++Registration and source/render caches are cleared. PNGs load again on first use.
++Repeated inventory openings keep caches. A broken asset falls back to DFU for all
++its aliases until reload; unrelated assets continue. Source PNGs stay untouched.
++
++Examples/SharedVanilla/pack.json covers all 20 archives in eight declarations;
++it is a manifest template, not a complete art collection. SharedSample is a small
++working demonstration using the five existing clothing fixtures. Keep the sample
++out of a production pack root unless its deliberate replacements are wanted.
++
++This example contains records 16..20 only. Existing compatible DFU indexes are preserved.
+--- /dev/null
++++ b/Examples/SharedSample/pack.json
+@@ -0,0 +1,16 @@
++{
++  "schemaVersion": 4,
++  "archives": [
++    {
++      "folder": "Female Clothing",
++      "source archives": [
++        235,
++        236,
++        237,
++        238
++      ],
++      "auto-indexing enabled": false,
++      "palette-processing type": "clothing"
++    }
++  ]
++}
+--- /dev/null
++++ b/Examples/SharedVanilla/README.md
+@@ -0,0 +1,112 @@
++# Neat Freaks pack format: schemas 3 and 4
++
++Schema 4 separates the folder containing artwork from the vanilla archive IDs
++that request it. This lets one female or male clothing/armor folder serve all
++four body types. It does not change item records, paperdolls or save data.
++
++```json
++{
++  "schemaVersion": 4,
++  "archives": [
++    {
++      "folder": "Female Clothing",
++      "source archives": [235, 236, 237, 238],
++      "auto-indexing enabled": true,
++      "palette-processing type": "clothing"
++    }
++  ]
++}
++```
++
++Put `record-0.png` files directly inside that folder. For example, a request for
++237:3 uses Female Clothing/3-0.png. There is no record renumbering. All source
++archives in an entry share its file set and processing settings.
++
++## Supported declarations
++
++| Artwork | Allowed source archives in one entry |
++|---|---|
++| Female clothing | Any nonempty subset of 235, 236, 237, 238 |
++| Male clothing | Any nonempty subset of 239, 240, 241, 242 |
++| Female armor | Any nonempty subset of 245, 246, 247, 248 |
++| Male armor | Any nonempty subset of 249, 250, 251, 252 |
++| Female weapons | 233 alone |
++| Male weapons | 234 alone |
++| Female artifacts | 433 alone |
++| Male artifacts | 432 alone |
++
++Use integer IDs, with no duplicates. Do not mix families: equal record numbers
++across unrelated categories/genders do not establish equivalent items. This
++restriction defines vanilla record sharing, not the palette-processing policy.
++The author still chooses clothing/equipment independently.
++
++The player profile still selects four relevant archives. A shared entry is scanned
++once when it includes a selected archive, and only selected request addresses are
++registered. A female Human therefore registers 237 requests from Female Clothing;
++the other three aliases do not spend her active mapping budget. Reload after
++changing race/gender by console. Female-only packs do not replace male items.
++
++## Folder and file rules
++
++Schema 4 folder names are safe single directory components relative to pack.json.
++Spaces and labels such as Female Clothing or 235-(Shared Clothing) are fine.
++Absolute paths, separators, traversal, control characters, reserved Windows names,
++outer whitespace and trailing dots are rejected. Symbolic links and junctions are
++unsupported, including parent directories. Numeric folder labels have no routing
++meaning in schema 4: source archives is authoritative.
++
++File numbers are canonical decimal without leading zeros; extension case is
++ignored. Only frame 0 is supported. No nested PNG search or animation is added.
++PNG inputs remain non-interlaced 8-bit indexed/RGB/RGBA, 1..256 pixels per side,
++at most 4 MiB. Manifests are at most 256 KiB with 1..128 entries; discovery considers
++at most 128 packs. No limits were increased for this feature.
++
++There are at most 512 ACTIVE REQUEST MAPPINGS across all packs. This is not a
++unique-image or rendered-variant cap. If several active aliases point to one image,
++each address counts. At the cap, existing routes remain; later routes are skipped.
++Registration can retain only part of an entry when the remaining budget is small.
++
++Packs/files use ordinal name sorting, declarations use JSON order, and aliases use
++their listed order. The first definition for an archive:record wins. Later conflicts
++are logged; nonconflicting aliases still register. There is no automatic preference
++for an exact/race-specific entry over a shared entry, and no fallback to a losing
++definition if the winning file fails. Arrange packs/declarations deliberately.
++
++## Colour controls (unchanged)
++
++- auto-indexing enabled=true converts colours once per loaded asset using ART_PAL.COL:
++  exact RGB match, otherwise closest squared RGB distance; lowest eligible slot wins
++  ties. Alpha below 128 becomes slot 0. Exact opaque mask-black becomes slot 255.
++- false preserves existing indexes only when all 256 DFU palette colours are in the
++  correct order, index 0 is transparent and all other indexes are opaque. Other
++  PNGs retain their colours/alpha and skip native mask/dye processing.
++- palette-processing type=clothing uses ChangeMask followed by Clothing dye slots
++  96..111. equipment uses ChangeMask followed by WeaponsAndArmor slots 112..127.
++  Actual artifacts using equipment skip ordinary material dyeing after mask removal.
++  Explicit clothing processing still selects clothing behaviour.
++
++Real JSON booleans true/false are preferred; quoted mixed-case values such as
++"TRUE" and "False" also work. Processing values are case-insensitive; field names
++must match exactly. Do not use mode, yes/no, numeric booleans, null, comments or
++trailing commas. Instructions live in this README so the manifest stays valid JSON.
++
++## Existing packs and reload
++
++Schema 3 remains supported unchanged: folder is numeric or archive-(description),
++and that number supplies its one source archive. Its two colour controls are the
++same. Schema 2 remains rejected. No automatic migration or installed-file rewriting
++occurs. To opt in, set schemaVersion to 4, add source archives to every entry, and
++point folder at the artwork you actually want to share. Schema 4-only declarations
++must not be placed in a schema 3 manifest.
++
++Close inventory/trade windows and run `neatfreaks reload` from the HUD after edits.
++Registration and source/render caches are cleared. PNGs load again on first use.
++Repeated inventory openings keep caches. A broken asset falls back to DFU for all
++its aliases until reload; unrelated assets continue. Source PNGs stay untouched.
++
++Examples/SharedVanilla/pack.json covers all 20 archives in eight declarations;
++it is a manifest template, not a complete art collection. SharedSample is a small
++working demonstration using the five existing clothing fixtures. Keep the sample
++out of a production pack root unless its deliberate replacements are wanted.
++
++This folder is a manifest template only: add the eight named artwork folders before use.
+--- /dev/null
++++ b/Examples/SharedVanilla/pack.json
+@@ -0,0 +1,81 @@
++{
++  "schemaVersion": 4,
++  "archives": [
++    {
++      "folder": "Female Clothing",
++      "source archives": [
++        235,
++        236,
++        237,
++        238
++      ],
++      "auto-indexing enabled": true,
++      "palette-processing type": "clothing"
++    },
++    {
++      "folder": "Male Clothing",
++      "source archives": [
++        239,
++        240,
++        241,
++        242
++      ],
++      "auto-indexing enabled": true,
++      "palette-processing type": "clothing"
++    },
++    {
++      "folder": "Female Armor",
++      "source archives": [
++        245,
++        246,
++        247,
++        248
++      ],
++      "auto-indexing enabled": true,
++      "palette-processing type": "equipment"
++    },
++    {
++      "folder": "Male Armor",
++      "source archives": [
++        249,
++        250,
++        251,
++        252
++      ],
++      "auto-indexing enabled": true,
++      "palette-processing type": "equipment"
++    },
++    {
++      "folder": "Female Weapons",
++      "source archives": [
++        233
++      ],
++      "auto-indexing enabled": true,
++      "palette-processing type": "equipment"
++    },
++    {
++      "folder": "Male Weapons",
++      "source archives": [
++        234
++      ],
++      "auto-indexing enabled": true,
++      "palette-processing type": "equipment"
++    },
++    {
++      "folder": "Female Artifacts",
++      "source archives": [
++        433
++      ],
++      "auto-indexing enabled": true,
++      "palette-processing type": "equipment"
++    },
++    {
++      "folder": "Male Artifacts",
++      "source archives": [
++        432
++      ],
++      "auto-indexing enabled": true,
++      "palette-processing type": "equipment"
++    }
++  ]
++}
+--- a/PERFORMANCE.md
++++ b/PERFORMANCE.md
+@@ -1,21 +1,22 @@
+-# Performance behavior
++# Registration, loading and cache ownership
+ 
+-Registration enumerates only the selected archives and reuses validated parents
+-within a scan. Actual file reads recheck paths. PNGs decode on first use; conversion
+-happens once. Indexed renders cache per dye, equipment artifacts share a mask-only
+-render, and unchanged RGB images share one render across dyes. Reload clears data.
++An eligible declaration enumerates its folder once, regardless of alias count.
++Only selected source addresses consume the existing 512 active-mapping budget.
++Validated parent paths are reused within a scan; actual file reads fully recheck
++paths. No PNG is decoded while registering filenames.
+ 
+-Normal completion timings cover registration, not the whole game frame. Verbose
+-mode adds scan/validation/read/decode/index/render timings. Compare the same save,
+-pack and logging settings across repeated runs; distinguish cold disk reads from
+-warm cache hits. Disk activity, other mods and logging can affect the result.
+-Schema 3 adds no background worker or eager PNG load. See DEBUG-LOGGING.md.
++One definition owns the decoded source for an entry/file; its registered aliases
++share it. A load-local asset ID separates packs, declarations and processing rules.
++Repeated declarations are separate assets, even if they happen to name one file.
++Cache keys add dye and artifact distinctions. Unchanged RGB images reuse a render
++across dyes, and equipment artifacts reuse a mask-only result as before.
+ 
+-## Diagnostic wording in 0.1.6
++Clear releases each render-cache entry once, not once per alias, then discards the
++route and asset registries. Asset IDs can be reused only after caches are cleared.
++Source failures are shared by aliases and retried after reload. No LRU eviction,
++background worker, eager image loading or frame polling is introduced.
+ 
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++Normal timings cover registration, not an entire game frame. Verbose timings divide
++scan/read/decode/conversion/render work. No measured frame-time improvement is
++claimed. Sharing primarily removes artwork duplication; production player selection
++usually registers only one body alias from a shared family.
+--- a/PNG-PACKS.md
++++ b/PNG-PACKS.md
+@@ -1,60 +1,110 @@
+-# Neat Freaks pack format - schema 3
++# Neat Freaks pack format: schemas 3 and 4
+ 
+-Keep this README beside pack.json. JSON has no comments, so instructions live here
+-instead of making a working manifest invalid. Field names must match exactly.
++Schema 4 separates the folder containing artwork from the vanilla archive IDs
++that request it. This lets one female or male clothing/armor folder serve all
++four body types. It does not change item records, paperdolls or save data.
+ 
+ ```json
+ {
+-  "schemaVersion": 3,
++  "schemaVersion": 4,
+   "archives": [
+     {
+-      "folder": "233-(Female Weapons)",
++      "folder": "Female Clothing",
++      "source archives": [235, 236, 237, 238],
+       "auto-indexing enabled": true,
+-      "palette-processing type": "equipment"
++      "palette-processing type": "clothing"
+     }
+   ]
+ }
+ ```
+ 
+-The folder is relative to this pack and must match its on-disk name. Numeric names
+-such as 233 also work. Put static record-0.png files directly inside each archive
+-folder. The number selects images; the label is for people. Processing is selected
+-by the JSON property, not inferred from that number. Existing player race/gender
+-filtering and vanilla-item eligibility still apply; this is not custom-item support.
++Put `record-0.png` files directly inside that folder. For example, a request for
++237:3 uses Female Clothing/3-0.png. There is no record renumbering. All source
++archives in an entry share its file set and processing settings.
+ 
+-- auto-indexing enabled: true converts RGB colours to DFU palette slots once per
+-  loaded icon. Exact matches come first, nearest colours otherwise, lowest-slot
+-  ties. Transparent pixels become slot 0; exact opaque mask-black becomes 255.
+-- false preserves existing indexes only if the PNG has all 256 ART_PAL.COL colours
+-  in order and only slot 0 is transparent. Compatible mask slot 255 is supported.
+-  RGB/RGBA and incompatible indexed palettes retain their original colours/alpha
+-  and bypass native palette processing. No implicit conversion is performed.
+-- palette-processing type: clothing selects native mask removal then Clothing
+-  dye slots 96-111. equipment selects mask removal then WeaponsAndArmor slots
+-  112-127. Actual artifact items using equipment get mask removal without metal
+-  dyeing, matching DFU. Choosing clothing explicitly selects clothing processing.
+-  These choices affect indexed sources; unchanged RGB images have no dye slots.
++## Supported declarations
+ 
+-Prefer real JSON booleans true/false. Quoted "TRUE", "False" and other casing also
+-work. Processing values are case-insensitive. Bare TRUE/FALSE are not valid JSON.
+-Numbers, null, yes/no, missing fields and unknown targets are rejected. Trailing
+-commas/comments should not be used. Do not include the old mode property.
++| Artwork | Allowed source archives in one entry |
++|---|---|
++| Female clothing | Any nonempty subset of 235, 236, 237, 238 |
++| Male clothing | Any nonempty subset of 239, 240, 241, 242 |
++| Female armor | Any nonempty subset of 245, 246, 247, 248 |
++| Male armor | Any nonempty subset of 249, 250, 251, 252 |
++| Female weapons | 233 alone |
++| Male weapons | 234 alone |
++| Female artifacts | 433 alone |
++| Male artifacts | 432 alone |
+ 
+-Schema 2 is no longer accepted. Migration requires schemaVersion 3 and replacing
+-each mode: auto -> true; indexed -> false. Old fixed RGB/RGBA art -> false. An old
+-fixed PNG with a compatible DFU palette will now process; export that PNG as RGBA
+-if its unchanged appearance is intended. Choose clothing/equipment explicitly.
++Use integer IDs, with no duplicates. Do not mix families: equal record numbers
++across unrelated categories/genders do not establish equivalent items. This
++restriction defines vanilla record sharing, not the palette-processing policy.
++The author still chooses clothing/equipment independently.
+ 
+-Reload from HUD with neatfreaks reload after editing. Conversion and render caches
+-clear on reload; disk PNGs are not rewritten. Enable both logging checkboxes for
+-source format, selected target and processing/bypass details. Unreadable icons
+-fall back to DFU; a rejected manifest has no registered replacements.
++The player profile still selects four relevant archives. A shared entry is scanned
++once when it includes a selected archive, and only selected request addresses are
++registered. A female Human therefore registers 237 requests from Female Clothing;
++the other three aliases do not spend her active mapping budget. Reload after
++changing race/gender by console. Female-only packs do not replace male items.
+ 
+-## Diagnostic wording in 0.1.6
++## Folder and file rules
+ 
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++Schema 4 folder names are safe single directory components relative to pack.json.
++Spaces and labels such as Female Clothing or 235-(Shared Clothing) are fine.
++Absolute paths, separators, traversal, control characters, reserved Windows names,
++outer whitespace and trailing dots are rejected. Symbolic links and junctions are
++unsupported, including parent directories. Numeric folder labels have no routing
++meaning in schema 4: source archives is authoritative.
++
++File numbers are canonical decimal without leading zeros; extension case is
++ignored. Only frame 0 is supported. No nested PNG search or animation is added.
++PNG inputs remain non-interlaced 8-bit indexed/RGB/RGBA, 1..256 pixels per side,
++at most 4 MiB. Manifests are at most 256 KiB with 1..128 entries; discovery considers
++at most 128 packs. No limits were increased for this feature.
++
++There are at most 512 ACTIVE REQUEST MAPPINGS across all packs. This is not a
++unique-image or rendered-variant cap. If several active aliases point to one image,
++each address counts. At the cap, existing routes remain; later routes are skipped.
++Registration can retain only part of an entry when the remaining budget is small.
++
++Packs/files use ordinal name sorting, declarations use JSON order, and aliases use
++their listed order. The first definition for an archive:record wins. Later conflicts
++are logged; nonconflicting aliases still register. There is no automatic preference
++for an exact/race-specific entry over a shared entry, and no fallback to a losing
++definition if the winning file fails. Arrange packs/declarations deliberately.
++
++## Colour controls (unchanged)
++
++- auto-indexing enabled=true converts colours once per loaded asset using ART_PAL.COL:
++  exact RGB match, otherwise closest squared RGB distance; lowest eligible slot wins
++  ties. Alpha below 128 becomes slot 0. Exact opaque mask-black becomes slot 255.
++- false preserves existing indexes only when all 256 DFU palette colours are in the
++  correct order, index 0 is transparent and all other indexes are opaque. Other
++  PNGs retain their colours/alpha and skip native mask/dye processing.
++- palette-processing type=clothing uses ChangeMask followed by Clothing dye slots
++  96..111. equipment uses ChangeMask followed by WeaponsAndArmor slots 112..127.
++  Actual artifacts using equipment skip ordinary material dyeing after mask removal.
++  Explicit clothing processing still selects clothing behaviour.
++
++Real JSON booleans true/false are preferred; quoted mixed-case values such as
++"TRUE" and "False" also work. Processing values are case-insensitive; field names
++must match exactly. Do not use mode, yes/no, numeric booleans, null, comments or
++trailing commas. Instructions live in this README so the manifest stays valid JSON.
++
++## Existing packs and reload
++
++Schema 3 remains supported unchanged: folder is numeric or archive-(description),
++and that number supplies its one source archive. Its two colour controls are the
++same. Schema 2 remains rejected. No automatic migration or installed-file rewriting
++occurs. To opt in, set schemaVersion to 4, add source archives to every entry, and
++point folder at the artwork you actually want to share. Schema 4-only declarations
++must not be placed in a schema 3 manifest.
++
++Close inventory/trade windows and run `neatfreaks reload` from the HUD after edits.
++Registration and source/render caches are cleared. PNGs load again on first use.
++Repeated inventory openings keep caches. A broken asset falls back to DFU for all
++its aliases until reload; unrelated assets continue. Source PNGs stay untouched.
++
++Examples/SharedVanilla/pack.json covers all 20 archives in eight declarations;
++it is a manifest template, not a complete art collection. SharedSample is a small
++working demonstration using the five existing clothing fixtures. Keep the sample
++out of a production pack root unless its deliberate replacements are wanted.
+--- a/README.md
++++ b/README.md
+@@ -1,29 +1,20 @@
+-# Neat Freaks 0.1.6
++# Neat Freaks 0.1.7
+ 
+-Schema 3 gives pack authors two explicit controls: auto-indexing enabled and
+-palette-processing type (clothing/equipment). Old mode fields and schema 2 support
+-are removed. See PNG-PACKS.md or the README beside the supplied pack.json.
++Shared vanilla inventory artwork, based on 0.1.6. Schema 4 lets several race-specific
++archive requests use one folder of PNGs. Schema 3 keeps working; schema 2 does not.
++See PNG-PACKS.md for the exact format and Examples/SharedVanilla for all families.
+ 
+-With auto-indexing off, compatible DFU indexed PNGs retain their slots; other PNGs
+-keep their colours and alpha and skip native palette processing. With it on,
+-colours are matched to ART_PAL.COL once. The selected processing target determines
+-native dye behavior independently of the folder number. Equipment artifacts remain
+-mask-only. No archive-based processing helper remains in ArchiveSelection.cs.
++The inventory-image hook, vanilla-item restriction, player-selection lifecycle,
++auto-indexing, native mask/dye processing, artifact handling, transparency, cropping,
++slot fitting, lazy loading, logging settings and HUD reload remain. Item texture
++fields, saves, paperdolls and world rendering are not changed.
+ 
+-Race/gender archive selection, lazy loading, native processing, crop/slot fitting,
+-normal/verbose logging and manual reload remain. Only vanilla templates currently
+-qualify. Source images and paperdoll rendering are untouched.
++Sharing is explicit and record-for-record within a supported body/gender family.
++The 512 limit still counts active request addresses, not unique pictures. Shared
++addresses reuse decoded pixels and rendered results. No custom-item/race support,
++pack-mod providers, background work or generated artwork is included.
+ 
+-Build with Precompiled (experimental) checked; see BUILD.md. Migrate your installed
+-pack.json to schema 3 before testing. Examples include full numeric/labelled packs;
+-folder strings must match your own folders. Keep your existing PNGs, not just the
+-five sample clothing images. This source kit does not include an exported dfmod.
+-
+-## Diagnostic wording in 0.1.6
+-
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++This is a separate source kit, not an exported .dfmod. The existing Unity build
++metadata is advanced to 0.1.7; the working 0.1.6 release and installed game files
++were not overwritten. Read BUILD.md before importing, and VALIDATION.md for the
++automated results and remaining in-game checks. REVIEW.patch shows the changes.
+--- a/SOURCE-CHANGES.md
++++ b/SOURCE-CHANGES.md
+@@ -1,32 +1,25 @@
+-# Engineering rationale - 0.1.5 to 0.1.6
++# Engineering rationale: 0.1.6 to 0.1.7
+ 
+-The latest game log confirmed schema 3 worked, but mode=auto exposed an old internal
+-label. Readers could reasonably think schema 2 remained active. This release changes
+-the explanation, not the processing rules: logs use the same field names as pack.json.
++Pack makers should not duplicate folded artwork merely because worn textures have
++different race bodies. Schema 4 separates disk folders from original request IDs.
++Schema 3 remains valid to avoid forcing existing packs to change; schema 2 stays
++unsupported. Shared vanilla families are validated explicitly because identical
++record numbers across unrelated categories do not identify the same item.
+ 
+-Archive and image diagnostics now show auto-indexing enabled=true/false and
+-palette-processing type=clothing/equipment. They separately explain the source:
+-auto-indexed DFU palette, existing DFU palette indexes preserved, or PNG colours
+-unchanged with native processing bypassed. Settings describe intent; the source
+-and native-stage lines describe what actually happened. This distinction matters
+-because false can preserve indexed data or leave RGB unchanged.
++IconLibrary now maps request keys to shared IconDefinition objects. Load-local asset
++IDs key source/render ownership independently of request addresses. Separate counters
++report active mappings and unique assets. The existing 512 limit still applies to
++addresses; partial registration at that boundary is deterministic and logged.
+ 
+-Normal startup/registration messages now say processing follows each archive's
+-schema 3 settings. They no longer claim that every equipment image receives native
+-material processing. Artifact behavior is reported when its actual render occurs;
+-registration alone cannot prove an artifact was requested or rendered.
++The item-image prefix and opening trigger are unchanged. No Refresh patch, getter
++patch, item-field assignment or save migration was introduced. This avoids using
++WorldTexture fields which DFU persists and also reads for quest/artifact behaviour.
++Icons still obtains native records, including variants and the katana correction.
+ 
+-Shared diagnostic helpers prevent archive, decode and cache messages from using
+-different terminology. Existing internal mode strings remain implementation details,
+-not manifest options or log fields. Parser rejection of the removed mode property
+-is intentional and still explains how to migrate.
++The decoder, AutoIndexer, native processing and layout routines are retained. Shared
++aliases reuse their source and per-dye results, and Clear releases render ownership
++once. Failures belong to the asset and are retried on reload. The parser preserves
++existing path/PNG/manifest limits and scan-local path validation.
+ 
+-All nine source files were reviewed. Comments retain concise reasons for palette
+-identity, source immutability, native target selection, path checks, lifecycle and
+-Harmony ownership. Stale clothing-only wording and indexed-mode error terminology
+-were corrected. Detailed release history belongs here and in CHANGELOG.md, not in
+-long inline narratives. Existing rationale that remains accurate was retained.
+-
+-Native processing, cache keys, conversion, folder selection, schema validation and
+-UI sizing are unchanged. The regression suite checks the new wording alongside
+-pixel/native-processing tests. No installed files were modified.
++This is stage one only: vanilla artwork sharing. Custom items/races, provider APIs,
++.dfmod artwork packs, asynchronous work and artwork generation remain out of scope.
+--- a/StreamingAssets/Textures/NeatFreaks/Vanilla/README.md
++++ b/StreamingAssets/Textures/NeatFreaks/Vanilla/README.md
+@@ -1,60 +1,112 @@
+-# Neat Freaks pack format - schema 3
++# Neat Freaks pack format: schemas 3 and 4
+ 
+-Keep this README beside pack.json. JSON has no comments, so instructions live here
+-instead of making a working manifest invalid. Field names must match exactly.
++Schema 4 separates the folder containing artwork from the vanilla archive IDs
++that request it. This lets one female or male clothing/armor folder serve all
++four body types. It does not change item records, paperdolls or save data.
+ 
+ ```json
+ {
+-  "schemaVersion": 3,
++  "schemaVersion": 4,
+   "archives": [
+     {
+-      "folder": "233-(Female Weapons)",
++      "folder": "Female Clothing",
++      "source archives": [235, 236, 237, 238],
+       "auto-indexing enabled": true,
+-      "palette-processing type": "equipment"
++      "palette-processing type": "clothing"
+     }
+   ]
+ }
+ ```
+ 
+-The folder is relative to this pack and must match its on-disk name. Numeric names
+-such as 233 also work. Put static record-0.png files directly inside each archive
+-folder. The number selects images; the label is for people. Processing is selected
+-by the JSON property, not inferred from that number. Existing player race/gender
+-filtering and vanilla-item eligibility still apply; this is not custom-item support.
++Put `record-0.png` files directly inside that folder. For example, a request for
++237:3 uses Female Clothing/3-0.png. There is no record renumbering. All source
++archives in an entry share its file set and processing settings.
+ 
+-- auto-indexing enabled: true converts RGB colours to DFU palette slots once per
+-  loaded icon. Exact matches come first, nearest colours otherwise, lowest-slot
+-  ties. Transparent pixels become slot 0; exact opaque mask-black becomes 255.
+-- false preserves existing indexes only if the PNG has all 256 ART_PAL.COL colours
+-  in order and only slot 0 is transparent. Compatible mask slot 255 is supported.
+-  RGB/RGBA and incompatible indexed palettes retain their original colours/alpha
+-  and bypass native palette processing. No implicit conversion is performed.
+-- palette-processing type: clothing selects native mask removal then Clothing
+-  dye slots 96-111. equipment selects mask removal then WeaponsAndArmor slots
+-  112-127. Actual artifact items using equipment get mask removal without metal
+-  dyeing, matching DFU. Choosing clothing explicitly selects clothing processing.
+-  These choices affect indexed sources; unchanged RGB images have no dye slots.
++## Supported declarations
+ 
+-Prefer real JSON booleans true/false. Quoted "TRUE", "False" and other casing also
+-work. Processing values are case-insensitive. Bare TRUE/FALSE are not valid JSON.
+-Numbers, null, yes/no, missing fields and unknown targets are rejected. Trailing
+-commas/comments should not be used. Do not include the old mode property.
++| Artwork | Allowed source archives in one entry |
++|---|---|
++| Female clothing | Any nonempty subset of 235, 236, 237, 238 |
++| Male clothing | Any nonempty subset of 239, 240, 241, 242 |
++| Female armor | Any nonempty subset of 245, 246, 247, 248 |
++| Male armor | Any nonempty subset of 249, 250, 251, 252 |
++| Female weapons | 233 alone |
++| Male weapons | 234 alone |
++| Female artifacts | 433 alone |
++| Male artifacts | 432 alone |
+ 
+-Schema 2 is no longer accepted. Migration requires schemaVersion 3 and replacing
+-each mode: auto -> true; indexed -> false. Old fixed RGB/RGBA art -> false. An old
+-fixed PNG with a compatible DFU palette will now process; export that PNG as RGBA
+-if its unchanged appearance is intended. Choose clothing/equipment explicitly.
++Use integer IDs, with no duplicates. Do not mix families: equal record numbers
++across unrelated categories/genders do not establish equivalent items. This
++restriction defines vanilla record sharing, not the palette-processing policy.
++The author still chooses clothing/equipment independently.
+ 
+-Reload from HUD with neatfreaks reload after editing. Conversion and render caches
+-clear on reload; disk PNGs are not rewritten. Enable both logging checkboxes for
+-source format, selected target and processing/bypass details. Unreadable icons
+-fall back to DFU; a rejected manifest has no registered replacements.
++The player profile still selects four relevant archives. A shared entry is scanned
++once when it includes a selected archive, and only selected request addresses are
++registered. A female Human therefore registers 237 requests from Female Clothing;
++the other three aliases do not spend her active mapping budget. Reload after
++changing race/gender by console. Female-only packs do not replace male items.
+ 
+-## Diagnostic wording in 0.1.6
++## Folder and file rules
+ 
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++Schema 4 folder names are safe single directory components relative to pack.json.
++Spaces and labels such as Female Clothing or 235-(Shared Clothing) are fine.
++Absolute paths, separators, traversal, control characters, reserved Windows names,
++outer whitespace and trailing dots are rejected. Symbolic links and junctions are
++unsupported, including parent directories. Numeric folder labels have no routing
++meaning in schema 4: source archives is authoritative.
++
++File numbers are canonical decimal without leading zeros; extension case is
++ignored. Only frame 0 is supported. No nested PNG search or animation is added.
++PNG inputs remain non-interlaced 8-bit indexed/RGB/RGBA, 1..256 pixels per side,
++at most 4 MiB. Manifests are at most 256 KiB with 1..128 entries; discovery considers
++at most 128 packs. No limits were increased for this feature.
++
++There are at most 512 ACTIVE REQUEST MAPPINGS across all packs. This is not a
++unique-image or rendered-variant cap. If several active aliases point to one image,
++each address counts. At the cap, existing routes remain; later routes are skipped.
++Registration can retain only part of an entry when the remaining budget is small.
++
++Packs/files use ordinal name sorting, declarations use JSON order, and aliases use
++their listed order. The first definition for an archive:record wins. Later conflicts
++are logged; nonconflicting aliases still register. There is no automatic preference
++for an exact/race-specific entry over a shared entry, and no fallback to a losing
++definition if the winning file fails. Arrange packs/declarations deliberately.
++
++## Colour controls (unchanged)
++
++- auto-indexing enabled=true converts colours once per loaded asset using ART_PAL.COL:
++  exact RGB match, otherwise closest squared RGB distance; lowest eligible slot wins
++  ties. Alpha below 128 becomes slot 0. Exact opaque mask-black becomes slot 255.
++- false preserves existing indexes only when all 256 DFU palette colours are in the
++  correct order, index 0 is transparent and all other indexes are opaque. Other
++  PNGs retain their colours/alpha and skip native mask/dye processing.
++- palette-processing type=clothing uses ChangeMask followed by Clothing dye slots
++  96..111. equipment uses ChangeMask followed by WeaponsAndArmor slots 112..127.
++  Actual artifacts using equipment skip ordinary material dyeing after mask removal.
++  Explicit clothing processing still selects clothing behaviour.
++
++Real JSON booleans true/false are preferred; quoted mixed-case values such as
++"TRUE" and "False" also work. Processing values are case-insensitive; field names
++must match exactly. Do not use mode, yes/no, numeric booleans, null, comments or
++trailing commas. Instructions live in this README so the manifest stays valid JSON.
++
++## Existing packs and reload
++
++Schema 3 remains supported unchanged: folder is numeric or archive-(description),
++and that number supplies its one source archive. Its two colour controls are the
++same. Schema 2 remains rejected. No automatic migration or installed-file rewriting
++occurs. To opt in, set schemaVersion to 4, add source archives to every entry, and
++point folder at the artwork you actually want to share. Schema 4-only declarations
++must not be placed in a schema 3 manifest.
++
++Close inventory/trade windows and run `neatfreaks reload` from the HUD after edits.
++Registration and source/render caches are cleared. PNGs load again on first use.
++Repeated inventory openings keep caches. A broken asset falls back to DFU for all
++its aliases until reload; unrelated assets continue. Source PNGs stay untouched.
++
++Examples/SharedVanilla/pack.json covers all 20 archives in eight declarations;
++it is a manifest template, not a complete art collection. SharedSample is a small
++working demonstration using the five existing clothing fixtures. Keep the sample
++out of a production pack root unless its deliberate replacements are wanted.
++
++This shipped Vanilla sample stays schema 3 and contains only records 16..20 in archive 235.
+--- a/TROUBLESHOOTING.md
++++ b/TROUBLESHOOTING.md
+@@ -1,29 +1,27 @@
+-# Troubleshooting by expected behavior
++# Troubleshooting by observed behaviour
+ 
+-No replacements after upgrading: schema 2 is rejected in 0.1.6. Migrate pack.json
+-using PNG-PACKS.md and run neatfreaks reload from HUD. The schema 3 field names must
+-match exactly; remove mode, supply both controls and use valid JSON.
++No shared replacements: use schema 4 with source archives on every entry. Schema 3
++still interprets the folder's number as the archive. Schema 2 is rejected. The folder
++must exist exactly where pack.json points and contain direct record-0.png children.
+ 
+-No dye changes: with auto-indexing false, RGB/RGBA and incompatible palette images
+-remain unchanged. Enable conversion or export a compatible DFU palette. With an
+-indexed source, verify clothing/equipment selects the intended slot range. Artifacts
+-using equipment intentionally retain their palette after mask removal.
++Only one race alias appears in the log: expected. The current player selects one
++body archive per category. The shared declaration still supplies that request from
++one common folder. Console race/gender edits require HUD `neatfreaks reload`.
+ 
+-Black regions vanish: exact opaque mask-black is treated as slot 255 during auto
+-conversion. To preserve authored RGB black, turn conversion off and use RGBA.
+-Miscoloured details: equal RGB colours cannot reveal original slot identity; export
+-an indexed DFU palette if exact slots matter.
++Mixed categories or genders rejected: an entry shares record meanings within one
++supported family. Put other families in separate entries. This is not custom-item
++support; merely listing a custom archive will not enable its item templates.
+ 
+-Wrong body or new PNG not visible: close item windows, change the character if
+-needed, then run neatfreaks reload. It clears caches and scans selected folders.
+-Check folder strings and record-0.png names. Unsupported images fall back to DFU.
+-Enable verbose logging to separate registration, decode, policy and native stages.
++Wrong pack wins: first registered address wins, with no special priority for exact
++entries over shared ones. Check ordinal pack-folder order and declaration order.
++A corrupt winner does not fall through to a conflicting loser; fix/reorder and reload.
+ 
+-## Diagnostic wording in 0.1.6
++No dye changes: false + RGB/RGBA preserves colours. Use conversion or a compatible
++indexed palette, with the correct selected processing range. Equipment artifacts
++intentionally skip ordinary material dyes. Exact black disappears during conversion
++because it is the native paperdoll mask colour; use unchanged RGBA to retain it.
+ 
+-Logs now name auto-indexing enabled and palette-processing type exactly as the
+-manifest does. They distinguish converted indexes, preserved indexes and unchanged
+-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
+-target/stage lines describe actual work; archive registration only records intent.
+-This is a wording update: schema 3, processing and caching behavior are unchanged.
+-See DEBUG-LOGGING.md for examples and SOURCE-CHANGES.md for the engineering rationale.
++An image appears too small: every nontransparent pixel contributes to bounds,
++including stray pixels and authored markers. Cropping does not detect the garment.
++Blank or unsupported images fall back to DFU. Enable verbose logging to distinguish
++registration, alias resolution, decoding, actual processing and failure.
+--- a/Tools/audit_packs.py
++++ b/Tools/audit_packs.py
+@@ -31,6 +31,41 @@
+     return result
+ 
+ 
++def shared_family(archive):
++    for first in (235, 239, 245, 249):
++        if first <= archive <= first + 3:
++            return first
++    assert archive in (233, 234, 432, 433), "Unsupported vanilla source archive"
++    return archive
++
++
++def declaration_sources(entry, schema):
++    folder = entry["folder"]
++    assert isinstance(folder, str), "Folder must be a string"
++    controls = lambda text: any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in text)
++    if schema == 3:
++        match = re.fullmatch(r'(0|[1-9][0-9]{0,2})(?:-\(([^()/\\:*?"<>|]+)\))?', folder)
++        assert match, "Use archive or archive-(description) in schema 3"
++        label = match[2]
++        assert label is None or (label.strip() and label == label.strip() and not controls(label)), "Invalid description"
++        return [int(match[1])]
++    assert folder and len(folder) <= 255 and folder == folder.strip() and folder not in (".", "..") and not folder.endswith("."), "Invalid shared folder"
++    assert not controls(folder) and not any(c in '/\\:*?"<>|' for c in folder), "Use one folder name, not a path"
++    device = folder.split('.')[0].upper()
++    assert device not in ("CON", "PRN", "AUX", "NUL") and not re.fullmatch(r'(COM|LPT)[1-9]', device), "Reserved Windows name"
++    sources = entry["source archives"]
++    assert isinstance(sources, list) and 1 <= len(sources) <= 4, "Expected 1..4 source archives"
++    assert all(type(a) is int and 0 <= a <= 999 for a in sources), "Expected vanilla archive integers"
++    assert len(set(sources)) == len(sources), "Duplicate source archive"
++    assert len({shared_family(a) for a in sources}) == 1, "Do not share across body/gender families"
++    return sources
++
++
++def no_links(path):
++    for component in (path, *path.parents):
++        assert not component.is_symlink() and not (hasattr(component, "is_junction") and component.is_junction()), "Symlink/junction unsupported"
++
++
+ def audit(root, palette_file, archive_filter=None):
+     palette = palette_file.read_bytes()
+     assert len(palette) in (768, 776), "Expected a 768/776-byte DFU palette"
+@@ -40,91 +75,75 @@
+     keys, results, errors = set(), [], []
+     for manifest in manifests:
+         try:
+-            assert manifest.stat().st_size <= 256 * 1024, "Manifest too large"
++            no_links(manifest)
++            assert 0 < manifest.stat().st_size <= 256 * 1024, "Manifest size outside range"
+             pack = json.loads(manifest.read_text(encoding="utf-8-sig"))
+-            assert type(pack.get("schemaVersion")) is int and pack["schemaVersion"] == 3, "schemaVersion must be integer 3; migrate the manifest"
++            schema = pack.get("schemaVersion")
++            assert type(schema) is int and schema in (3, 4), "schemaVersion must be integer 3 or 4; schema 2 is unsupported"
+             archives = pack["archives"]
+             assert isinstance(archives, list) and 1 <= len(archives) <= 128, "archives must have 1..128 entries"
+-            entries = []
+-            for row, archive in enumerate(archives, 1):
+-                try:
+-                    folder = archive["folder"]
+-                    assert "mode" not in archive, "Remove schema 2 mode"
+-                    enabled = archive["auto-indexing enabled"]
+-                    assert type(enabled) is bool or (isinstance(enabled, str) and enabled.lower() in ("true", "false")), "Expected true or false"
+-                    mode = "auto" if enabled is True or (isinstance(enabled, str) and enabled.lower() == "true") else "preserve"
+-                    target = archive["palette-processing type"]
+-                    assert isinstance(target, str) and target.lower() in ("clothing", "equipment"), "Invalid palette-processing type"
+-                    assert isinstance(folder, str), "Archive folder must be a string"
+-                    match = re.fullmatch(r'(0|[1-9][0-9]{0,2})(?:-\(([^()/\\:*?"<>|]+)\))?', folder)
+-                    assert match, "Use archive or archive-(description)"
+-                    label = match[2]
+-                    assert label is None or (label.strip() and label == label.strip() and not any(ord(c)<32 or 127<=ord(c)<=159 for c in label)), "Invalid description"
+-                    archive_number = int(match[1])
+-                    if archive_filter is not None and archive_number != archive_filter: continue
+-                    assert mode in ("indexed", "fixed", "auto", "preserve"), "Invalid archive mode"
+-
+-                    directory = manifest.parent / folder
+-                    assert directory.is_dir(), "Missing archive directory"
+-                    for component in (directory, *directory.parents):
+-                        assert not component.is_symlink() and not (hasattr(component, "is_junction") and component.is_junction()), "Symlink/junction unsupported"
+-                    found = 0
+-                    for path in sorted(directory.iterdir(), key=lambda p: p.name):
+-                        if not path.is_file() or path.suffix.lower() != ".png": continue
+-                        match = re.fullmatch(r"(0|[1-9][0-9]{0,4})-0", path.stem)
+-                        if not match or int(match[1]) > 65535:
+-                            errors.append(f"{path}: Use canonical record-0.png; nonzero frames unsupported")
+-                            continue
+-                        entries.append(dict(archive=archive_number, record=int(match[1]), file=f"{folder}/{path.name}", mode=mode))
+-                        found += 1
+-                    assert found > 0, "Archive contains no supported PNGs"
+-                except Exception as exc:
+-                    errors.append(f"{manifest} archive #{row}: {exc}")
+         except Exception as exc:
+             errors.append(f"{manifest}: {exc}")
+             continue
+-        for index, entry in enumerate(entries, 1):
++        for row, entry in enumerate(archives, 1):
+             try:
+-                for field, maximum in (("archive", 999), ("record", 65535)):
+-                    assert type(entry[field]) is int and 0 <= entry[field] <= maximum, f"Invalid {field}"
+-                key = tuple(entry[f] for f in ("archive", "record"))
+-                assert key not in keys, f"Duplicate mapping {key} (runtime keeps first)"
+-                keys.add(key)
+-                assert len(keys) <= 512, "Global mapping limit exceeded"
+-                assert entry["mode"] in ("indexed", "fixed", "auto", "preserve"), "Unsupported mode"
+-                relative = entry["file"].replace("\\", "/")
+-                assert not relative.startswith("/") and ":" not in relative and all(p not in ("", ".", "..") for p in relative.split("/")), "Unsafe path"
+-                path = manifest.parent / relative
+-                assert path.suffix.lower() == ".png", "Expected .png"
+-                for component in (path, *path.parents):
+-                    assert not component.is_symlink() and not (hasattr(component, "is_junction") and component.is_junction()), "Symlink/junction unsupported"
+-                path.resolve().relative_to(manifest.parent.resolve())
+-                parts = chunks(path)
+-                width, height, depth, colour, compression, filtering, interlace = struct.unpack(">IIBBBBB", parts[0][1])
+-                assert 1 <= width <= 256 and 1 <= height <= 256, "Dimensions outside 1..256"
+-                assert depth == 8 and colour in (2, 3, 6) and compression == filtering == interlace == 0, "Unsupported PNG encoding"
+-                assert not any(name == b"acTL" for name, _ in parts), "Animated PNG unsupported"
+-                plte = next((data for name, data in parts if name == b"PLTE"), None)
+-                alpha = next((data for name, data in parts if name == b"tRNS"), None)
+-                if alpha is not None:
+-                    assert colour == 3, "Export truecolour transparency as RGBA"
+-                with Image.open(path) as image:
+-                    image.load()
+-                    rgba = image.convert("RGBA")
+-                    # Raw alpha bytes work across Pillow versions without deprecated getdata().
+-                    opaque = sum(alpha_byte != 0 for alpha_byte in rgba.tobytes()[3::4])
+-                    dye_pixels = 0
+-                    compatible = colour == 3 and plte == palette and alpha and alpha[0] == 0 and all(a == 255 for a in alpha[1:])
+-                    if entry["mode"] == "indexed" or (entry["mode"] == "preserve" and compatible):
+-                        assert colour == 3 and plte == palette, "Preserve all 256 ART_PAL.COL slots in order"
+-                        assert alpha and alpha[0] == 0 and all(a == 255 for a in alpha[1:]), "Index 0 must be the only transparent slot"
+-                        indices = image.tobytes()
+-                        if entry["mode"] == "indexed": assert 255 not in indices, "Legacy strict indexed mode rejects mask 255"
+-                        dye_pixels = sum(96 <= p <= 111 for p in indices)
+-                results.append(dict(pack=manifest.parent.name, mapping=list(key), file=relative, mode=entry["mode"], width=width, height=height, visible_pixels=opaque, dye_pixels=dye_pixels))
++                sources = declaration_sources(entry, schema)
++                assert "mode" not in entry, "Remove the old mode property"
++                enabled = entry["auto-indexing enabled"]
++                assert type(enabled) is bool or (isinstance(enabled, str) and enabled.lower() in ("true", "false")), "Expected true or false"
++                convert = enabled is True or (isinstance(enabled, str) and enabled.lower() == "true")
++                target = entry["palette-processing type"]
++                assert isinstance(target, str) and target.lower() in ("clothing", "equipment"), "Invalid palette-processing type"
++                selected = [a for a in sources if archive_filter is None or a == archive_filter]
++                if not selected:
++                    continue
++                directory = manifest.parent / entry["folder"]
++                no_links(directory)
++                assert directory.is_dir(), "Missing archive directory"
++                files = sorted((p for p in directory.iterdir() if p.suffix.lower() == '.png'), key=lambda p: p.name)
++                assert files, "Archive contains no PNGs"
++                for path in files:
++                    try:
++                        no_links(path)
++                        path.resolve().relative_to(manifest.parent.resolve())
++                        match = re.fullmatch(r"(0|[1-9][0-9]{0,4})-0", path.stem)
++                        assert match and int(match[1]) <= 65535, "Use canonical record-0.png; nonzero frames unsupported"
++                        record = int(match[1])
++                        routes = []
++                        for archive in selected:
++                            key = (archive, record)
++                            if key in keys:
++                                errors.append(f"{path}: Duplicate mapping {key} (runtime keeps first)")
++                            elif len(keys) >= 512:
++                                errors.append(f"{path}: Global 512 active-mapping limit exceeded")
++                            else:
++                                keys.add(key)
++                                routes.append(list(key))
++                        if not routes:
++                            continue
++                        parts = chunks(path)
++                        width, height, depth, colour, compression, filtering, interlace = struct.unpack(">IIBBBBB", parts[0][1])
++                        assert 1 <= width <= 256 and 1 <= height <= 256, "Dimensions outside 1..256"
++                        assert depth == 8 and colour in (2, 3, 6) and compression == filtering == interlace == 0, "Unsupported PNG encoding"
++                        assert not any(name == b"acTL" for name, _ in parts), "Animated PNG unsupported"
++                        plte = next((data for name, data in parts if name == b"PLTE"), None)
++                        alpha = next((data for name, data in parts if name == b"tRNS"), None)
++                        if alpha is not None:
++                            assert colour == 3, "Export truecolour transparency as RGBA"
++                        with Image.open(path) as image:
++                            image.load()
++                            rgba = image.convert("RGBA")
++                            visible = sum(a != 0 for a in rgba.tobytes()[3::4])
++                            compatible = bool(colour == 3 and plte == palette and alpha and alpha[0] == 0 and all(a == 255 for a in alpha[1:]))
++                            outcome = "auto-indexed DFU palette" if convert else "existing DFU palette indexes preserved" if compatible else "PNG colours unchanged; native palette processing bypassed"
++                        results.append(dict(pack=manifest.parent.name, declaration=row, schema=schema, mappings=routes,
++                            file=f"{entry['folder']}/{path.name}", shared=len(sources)>1, auto_indexing_enabled=convert,
++                            palette_processing_type=target.lower(), source=outcome, width=width, height=height, visible_pixels=visible))
++                    except Exception as exc:
++                        errors.append(f"{path}: {exc}")
+             except Exception as exc:
+-                errors.append(f"{manifest} entry #{index}: {exc}")
+-    return dict(ok=not errors, icons=results, errors=errors)
++                errors.append(f"{manifest} declaration #{row}: {exc}")
++    return dict(ok=not errors, mapping_count=len(keys), inspected_assets=len(results), icons=results, errors=errors)
+ 
+ 
+ if __name__ == "__main__":
+--- a/Tools/validate_package.py
++++ b/Tools/validate_package.py
+@@ -17,9 +17,9 @@
+ 
+ def validate(root, baseline=None):
+     unity = root / "Unity"
+-    mod = unity / "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6"
++    mod = unity / "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7"
+     manifest = json.loads((mod / "neatfreaks.dfmod.json").read_text(encoding="utf-8-sig"))
+-    assert manifest["ModVersion"] == "0.1.6" and manifest["DFUnity_Version"] == "1.1.1"
++    assert manifest["ModVersion"] == "0.1.7" and manifest["DFUnity_Version"] == "1.1.1"
+     assert manifest["GUID"] == "39513e40-fde7-47c4-9ec1-d88c9c3f4380"
+     files = manifest["Files"]
+     assert len(files) == len(set(files)) == 11, "Expected nine C# files, settings and mod manifest"
+@@ -59,12 +59,18 @@
+     assert 'NeatFreaksLog.Detail' in source and 'REGISTRATION COMPLETE' in source
+     pack = root / "StreamingAssets/Textures/NeatFreaks/Vanilla/pack.json"
+     assert pack.with_name("README.md").is_file()
+-    for manifest_path in [pack, *list((root / "Examples").glob("*.json"))]:
++    for manifest_path in [pack, *list((root / "Examples").rglob("*.json"))]:
+         data = json.loads(manifest_path.read_text(encoding="utf-8"))
+-        assert data["schemaVersion"] == 3
++        assert data["schemaVersion"] in (3, 4)
++        if data["schemaVersion"] == 4:
++            assert manifest_path.with_name("README.md").is_file()
++            for row in data["archives"]:
++                assert row["source archives"] and all(type(a) is int for a in row["source archives"])
+         for row in data["archives"]:
+             assert "mode" not in row and type(row["auto-indexing enabled"]) is bool
+             assert row["palette-processing type"] in ("clothing", "equipment")
++    assert "UniqueAssetCount" in source and "Artwork selected: request=" in source
++    assert "SharedChecks.cs.txt" in (root / "DeveloperTests/Run-Tests.ps1").read_text()
+     assert "; mode=" not in source, "Obsolete runtime diagnostic label"
+     assert "auto-indexing enabled=" in source and "palette-processing type=" in source
+     assert "existing DFU palette indexes preserved" in source
+--- a/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/ArchiveSelection.cs
++++ b/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/ArchiveSelection.cs
+@@ -26,6 +26,34 @@
+                 number = folder.Substring(0, split);
+             }
+             return IconLibrary<int>.ParseIndex(number, 999);
++        }
++
++        // Only these body families share vanilla record meanings. An arbitrary
++        // list could otherwise join a shirt record to an unrelated armor record.
++        public static int SharedFamily(int archive)
++        {
++            if (archive >= 235 && archive <= 238) return 235;
++            if (archive >= 239 && archive <= 242) return 239;
++            if (archive >= 245 && archive <= 248) return 245;
++            if (archive >= 249 && archive <= 252) return 249;
++            if (archive == 233 || archive == 234 || archive == 432 || archive == 433) return archive;
++            throw new InvalidDataException("Unsupported vanilla source archive: " + archive);
++        }
++
++        // Schema 4 separates an author's folder label from game archive IDs.
++        // One portable directory component prevents traversal and Windows aliases.
++        public static void ValidateSharedFolder(string folder)
++        {
++            if (string.IsNullOrWhiteSpace(folder) || folder.Length > 255 || folder != folder.Trim() ||
++                folder == "." || folder == ".." || folder.EndsWith(".", StringComparison.Ordinal))
++                throw new InvalidDataException("Use a nonempty pack-relative folder name without outer spaces or a trailing dot.");
++            foreach (char c in folder)
++                if (char.IsControl(c) || "/\\:*?\"<>|".IndexOf(c) >= 0)
++                    throw new InvalidDataException("Use one folder name, not a path.");
++            string device = folder.Split('.')[0].ToUpperInvariant();
++            if (device == "CON" || device == "PRN" || device == "AUX" || device == "NUL" ||
++                (device.Length == 4 && (device.StartsWith("COM", StringComparison.Ordinal) || device.StartsWith("LPT", StringComparison.Ordinal)) && device[3] >= '1' && device[3] <= '9'))
++                throw new InvalidDataException("Reserved Windows folder name.");
+         }
+ 
+         // A profile limits registration to the player's body and gender; image
+--- a/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/Bootstrap.cs
++++ b/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/Bootstrap.cs
+@@ -27,7 +27,7 @@
+         public static void Init(InitParams args)
+         {
+             if (instance != null) return;
+-            var go = new GameObject("Neat Freaks 0.1.6");
++            var go = new GameObject("Neat Freaks 0.1.7");
+             DontDestroyOnLoad(go);
+             instance = go.AddComponent<Bootstrap>();
+             instance.owner = args.Mod;
+@@ -38,7 +38,7 @@
+             args.Mod.LoadSettingsCallback = instance.ApplySettings;
+             try { args.Mod.LoadSettings(); }
+             catch (Exception ex) { NeatFreaksLog.Warning("Cannot load logging preference; logging remains off. " + ex.Message); }
+-            NeatFreaksLog.Info("Starting Neat Freaks 0.1.6. Unity: " + Application.unityVersion + " (Unity runtime)");
++            NeatFreaksLog.Info("Starting Neat Freaks 0.1.7. Unity: " + Application.unityVersion + " (Unity runtime)");
+         }
+ 
+         private void OnSaveLoaded(SaveData_v1 data) { NeatFreaksLog.Info("SAVE LOADED"); Icons.InvalidatePlayerSelection(); NeatFreaksLog.Flush(); }
+@@ -95,7 +95,7 @@
+                 if (!InventoryPatch.IsInstalled()) throw new InvalidOperationException("Inventory hook was removed during startup.");
+                 owner.IsReady = true;
+                 RegisterReload();
+-                NeatFreaksLog.Notice("0.1.6 ready: " + Icons.Count + " external icon mappings; schema 3 pack-controlled processing. Root: " + Icons.Root);
++                NeatFreaksLog.Notice("0.1.7 ready: " + Icons.Count + " external icon mappings; schema 3/4 pack-controlled processing. Root: " + Icons.Root);
+             }
+             catch (Exception ex) { Fail(ex.ToString()); }
+         }
+--- a/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/IconLibrary.cs
++++ b/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/IconLibrary.cs
+@@ -13,12 +13,15 @@
+ {
+     public sealed class IconDefinition
+     {
+-        public int Archive, Record;
+-        public string File, Mode;
++        // A request address belongs to the registry. An asset owns its source
++        // pixels, so several addresses can share decoding and rendered results.
++        public string AssetKey, PackDirectory, File, Mode;
++        public int Declaration, Schema;
++        public bool Shared;
+         internal IconProcessing Processing;
+         internal PngIcon Decoded;
+         internal bool Failed;
+-        public string Key { get { return Archive + ":" + Record; } }
++        public string Key { get { return AssetKey; } }
+     }
+ 
+     // Keep the registry independent of graphics so actual loading, failure and
+@@ -29,6 +32,9 @@
+         public const int MaxPacks = 128;
+         public const int MaxManifestBytes = 256 * 1024;
+         readonly Dictionary<string, IconDefinition> entries = new Dictionary<string, IconDefinition>();
++        readonly HashSet<IconDefinition> assets = new HashSet<IconDefinition>();
++        readonly Dictionary<int, int> archiveCounts = new Dictionary<int, int>();
++        long nextAssetId;
+         readonly Dictionary<string, T> cache = new Dictionary<string, T>();
+         readonly Func<int, bool> includeArchive;
+         readonly DFPalette palette;
+@@ -39,13 +45,13 @@
+         readonly Action<string> summary;
+         public int FilteredArchives { get; private set; }
+         public int Count { get { return entries.Count; } }
++        public int UniqueAssetCount { get { return assets.Count; } }
+         // Counts registrations, not decoded images. Useful when a selected archive
+         // has no supplied folder or reaches the unchanged global mapping limit.
+         public int CountForArchive(int archive)
+         {
+-            int count=0;
+-            foreach (IconDefinition entry in entries.Values) if (entry.Archive==archive) count++;
+-            return count;
++            int count;
++            return archiveCounts.TryGetValue(archive, out count) ? count : 0;
+         }
+         public int CachedCount { get { return cache.Count; } }
+ 
+@@ -182,9 +188,10 @@
+             var parsed = fsJsonParser.Parse(json, out document);
+             if (parsed.Failed) throw new InvalidDataException("Invalid JSON: " + parsed.FormattedMessages);
+             // Reject old manifests explicitly; guessing their intent would hide migration mistakes.
+-            if (!Field(document, "schemaVersion").IsInt64 || Field(document, "schemaVersion").AsInt64 != 3)
+-                throw new InvalidDataException("schemaVersion must be 3. Migrate mode to auto-indexing enabled and palette-processing type; see the pack README.");
+-            int schema = 3;
++            var version = Field(document, "schemaVersion");
++            if (!version.IsInt64 || (version.AsInt64 != 3 && version.AsInt64 != 4))
++                throw new InvalidDataException("schemaVersion must be 3 or 4. Schema 2 is unsupported; see the pack README for migration.");
++            int schema = (int)version.AsInt64;
+             var archives = Field(document, "archives");
+             if (!archives.IsList || archives.AsList.Count == 0 || archives.AsList.Count > 128)
+                 throw new InvalidDataException("archives must contain 1..128 folders.");
+@@ -199,14 +206,27 @@
+                 try
+                 {
+                     string folder = Text(value, "folder");
+-                    int archive = ArchiveSelection.ParseFolder(folder);
+-                    // Filter before enumerating files or spending the mapping budget.
+-                    // Irrelevant archives can be large; their PNGs need no startup IO.
+-                    if (!includeArchive(archive)) { FilteredArchives++; diagnostic("Archive filtered: " + folder + "; archive=" + archive); continue; }
++                    int[] sources;
++                    if (schema == 3) sources = new[] { ArchiveSelection.ParseFolder(folder) };
++                    else
++                    {
++                        ArchiveSelection.ValidateSharedFolder(folder);
++                        sources = ReadSourceArchives(value);
++                    }
++                    // Keep the real player profile. Aliases change where artwork lives,
++                    // not the item's addresses; inactive folders still need no file IO.
++                    var selected = new List<int>();
++                    foreach (int source in sources) if (includeArchive(source)) selected.Add(source);
++                    if (selected.Count == 0)
++                    {
++                        FilteredArchives++;
++                        diagnostic("Archive filtered: " + folder + "; source archives=" + JoinArchives(sources));
++                        continue;
++                    }
+                     string mode;
+                     IconProcessing policy;
+                     {
+-                        if (value.AsDictionary.ContainsKey("mode")) throw new InvalidDataException("Schema 3 uses auto-indexing enabled and palette-processing type; remove mode.");
++                        if (value.AsDictionary.ContainsKey("mode")) throw new InvalidDataException("Schemas 3 and 4 use auto-indexing enabled and palette-processing type; remove mode.");
+                         mode = Boolean(value, "auto-indexing enabled") ? "auto" : "preserve";
+                         string target = Text(value, "palette-processing type");
+                         if (string.Equals(target, "clothing", StringComparison.OrdinalIgnoreCase)) policy = IconProcessing.Clothing;
+@@ -222,7 +242,7 @@
+                     // aliases/extension case have deterministic first-wins behaviour too.
+                     string[] files = Directory.GetFiles(path);
+                     Array.Sort(files, StringComparer.Ordinal);
+-                    int added = 0;
++                    int added = 0, addedAssets = 0;
+                     foreach (string file in files)
+                     {
+                         if (!string.Equals(Path.GetExtension(file), ".png", StringComparison.OrdinalIgnoreCase)) continue;
+@@ -235,21 +255,71 @@
+                             if (parts.Length != 2) throw new InvalidDataException("Use record-0.png filenames.");
+                             int record = ParseIndex(parts[0], 65535), frame = ParseIndex(parts[1], 65535);
+                             if (frame != 0) throw new InvalidDataException("Only static frame 0 is supported; nonzero frames are not alternate styles.");
+-                            var entry = new IconDefinition { Archive = archive, Record = record, File = file, Mode = mode, Processing = policy };
+-                            if (entries.ContainsKey(entry.Key)) throw new InvalidDataException("Duplicate mapping " + entry.Key + "; first definition retained.");
+-                            if (entries.Count >= MaxIcons) { log("Global icon limit reached (512); remaining PNGs in " + path + " skipped."); break; }
+-                            entries.Add(entry.Key, entry);
+-                            added++;
++                            // A load-local ID cannot collide across packs, declarations or
++                            // policies. Reload clears both caches before IDs are reused.
++                            var entry = new IconDefinition {
++                                AssetKey = "asset-" + (++nextAssetId).ToString(CultureInfo.InvariantCulture),
++                                PackDirectory = Path.GetFullPath(directory), Declaration = row, Schema = schema,
++                                Shared = sources.Length > 1, File = file, Mode = mode, Processing = policy
++                            };
++                            bool limitReached = false;
++                            foreach (int source in selected)
++                            {
++                                string request = source + ":" + record;
++                                IconDefinition previous;
++                                if (entries.TryGetValue(request, out previous))
++                                {
++                                    log("Duplicate mapping " + request + "; first definition retained: " + previous.File + "; skipped: " + file);
++                                    continue;
++                                }
++                                if (entries.Count >= MaxIcons) { limitReached = true; break; }
++                                entries.Add(request, entry);
++                                archiveCounts[source] = CountForArchive(source) + 1;
++                                if (assets.Add(entry)) addedAssets++;
++                                added++;
++                            }
++                            if (limitReached)
++                            {
++                                log("Global icon limit reached (512 active mappings); remaining mappings in " + path + " skipped.");
++                                break;
++                            }
+                         }
+                         catch (Exception ex) { log("PNG skipped: " + file + ": " + ex.Message); }
+                     }
+-                    diagnostic("Archive discovered: " + path + "; schema=" + schema + "; " + SettingsDescription(mode, policy) + "; added=" + added);
+-                    diagnostic("Timing: archive=" + archive + "; total-ms=" + Milliseconds(archiveTime) +
++                    diagnostic("Archive discovered: " + path + "; schema=" + schema + "; source archives=" + JoinArchives(sources) +
++                        "; selected=" + JoinArchives(selected.ToArray()) + "; shared=" + (sources.Length > 1).ToString().ToLowerInvariant() +
++                        "; " + SettingsDescription(mode, policy) + "; added=" + added + "; unique-assets=" + addedAssets);
++                    diagnostic("Timing: archive=" + JoinArchives(selected.ToArray()) + "; total-ms=" + Milliseconds(archiveTime) +
+                         "; validation-ms=" + Milliseconds(validationTime) + "; remembered-paths=" + checkedParents.Count);
+                     if (added == 0) log("Archive registered no new icons: " + path);
+                 }
+                 catch (Exception ex) { log("Archive skipped: " + directory + "/pack.json #" + row + ": " + ex.Message); }
+             }
++        }
++
++        static string JoinArchives(int[] values)
++        { return string.Join(",", Array.ConvertAll(values, n => n.ToString(CultureInfo.InvariantCulture))); }
++
++        static int[] ReadSourceArchives(fsData declaration)
++        {
++            var value = Field(declaration, "source archives");
++            if (!value.IsList || value.AsList.Count < 1 || value.AsList.Count > 4)
++                throw new InvalidDataException("source archives must contain 1..4 distinct vanilla archives from one body/gender family.");
++            var result = new List<int>();
++            int family = -1;
++            foreach (fsData source in value.AsList)
++            {
++                if (!source.IsInt64 || source.AsInt64 < 0 || source.AsInt64 > 999)
++                    throw new InvalidDataException("source archives must contain vanilla archive integers.");
++                int archive = (int)source.AsInt64;
++                int nextFamily = ArchiveSelection.SharedFamily(archive);
++                if (result.Contains(archive)) throw new InvalidDataException("Duplicate source archive: " + archive);
++                if (family != -1 && nextFamily != family)
++                    throw new InvalidDataException("Shared records must stay within one clothing/armor gender family; weapons and artifacts use individual entries.");
++                family = nextFamily;
++                result.Add(archive);
++            }
++            return result.ToArray();
+         }
+ 
+         public static int ParseIndex(string text, int maximum)
+@@ -268,7 +338,8 @@
+         {
+             image = default(T);
+             IconDefinition entry;
+-            if (!entries.TryGetValue(archive + ":" + record, out entry) || entry.Failed) return false;
++            string request = archive + ":" + record;
++            if (!entries.TryGetValue(request, out entry) || entry.Failed) return false;
+             // Invalid dye values must not grow the cache or poison a valid icon entry.
+             if (!Enum.IsDefined(typeof(DyeColors), dye)) return false;
+             // Artifacts preserve their authored palette after mask removal, like DFU.
+@@ -278,6 +349,9 @@
+             if (isArtifact) processing = IconProcessing.Artifact;
+             string key = entry.Key + ":" + ((entry.Decoded != null && entry.Decoded.Indexed == null) || isArtifact ? 0 : (int)dye) + (isArtifact ? ":artifact" : "");
+             if (cache.TryGetValue(key, out image)) return true;
++            diagnostic("Artwork selected: request=" + request + "; pack=" + entry.PackDirectory +
++                "; declaration=" + entry.Declaration + "; schema=" + entry.Schema + "; asset=" + entry.Key +
++                "; shared=" + entry.Shared.ToString().ToLowerInvariant() + "; file=" + entry.File);
+             try
+             {
+                 if (entry.Decoded == null)
+@@ -302,7 +376,7 @@
+                 // after decoding so later dye requests share one unchanged render.
+                 if (entry.Decoded.Indexed == null) key = entry.Key + ":0" + (isArtifact ? ":artifact" : "");
+                 if (cache.TryGetValue(key, out image)) return true;
+-                diagnostic("Processing selected: " + entry.Key + "; target=" + processing +
++                diagnostic("Processing selected: " + request + "; asset=" + entry.Key + "; target=" + processing +
+                     "; source=" + SourceDescription(entry));
+                 diagnostic("Render start: " + key + "; " + SettingsDescription(entry.Mode, entry.Processing) + "; source=" + SourceDescription(entry));
+                 var renderTime = Stopwatch.StartNew();
+@@ -317,10 +391,10 @@
+             }
+             catch (Exception ex)
+             {
+-                // A missing/invalid file or render failure disables only this mapping until
+-                // explicit reload. Other styles and packs continue to work, without log spam.
++                // Aliases share failures as well as pixels: retry once on reload instead
++                // of reading a broken asset for every race. Other assets still work.
+                 entry.Failed = true;
+-                log("Could not load icon " + entry.Key + ": " + ex.Message + ". Using vanilla icon until reload.");
++                log("Could not load icon " + request + "; asset=" + entry.Key + ": " + ex.Message + ". Using vanilla icon for this asset and its aliases until reload.");
+                 diagnostic("Icon failure: source=" + entry.File + "; exception=" + ex);
+                 return false;
+             }
+@@ -329,11 +403,12 @@
+         {
+             // Name exactly what is discarded: character selection belongs to Icons.
+             summary(entries.Count == 0 && cache.Count == 0 ? "Icon cache already empty." :
+-                "Cleared previous icons: " + entries.Count + " mappings, " + cache.Count + " rendered variants; character selection is separate.");
++                "Cleared previous icons: " + entries.Count + " mappings, " + assets.Count + " unique artwork assets, " + cache.Count + " rendered variants; character selection is separate.");
+             FilteredArchives = 0;
+-            diagnostic("Cache clear: registered mappings=" + entries.Count + "; rendered entries=" + cache.Count);
++            diagnostic("Cache clear: registered mappings=" + entries.Count + "; unique-assets=" + assets.Count + "; rendered entries=" + cache.Count);
+             foreach (T image in cache.Values) release(image);
+-            cache.Clear(); entries.Clear();
++            // Release the render cache, never each alias, so a shared texture dies once.
++            cache.Clear(); entries.Clear(); assets.Clear(); archiveCounts.Clear(); nextAssetId = 0;
+         }
+     }
+ }
+--- a/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/Icons.cs
++++ b/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/Icons.cs
+@@ -19,6 +19,7 @@
+         static string characterLabel;
+         public static string Root { get; private set; }
+         public static int Count { get { return library == null ? 0 : library.Count; } }
++        public static int UniqueAssetCount { get { return library == null ? 0 : library.UniqueAssetCount; } }
+         public static int CachedCount { get { return library == null ? 0 : library.CachedCount; } }
+ 
+         public static void Load(DFPalette palette)
+@@ -68,8 +69,8 @@
+                 "); Weapons " + activeProfile.Weapons + " (" + library.CountForArchive(activeProfile.Weapons) +
+                 "); Artifacts " + activeProfile.Artifacts + " (" + library.CountForArchive(activeProfile.Artifacts) +
+                 "); Armor " + activeProfile.Armor + " (" + library.CountForArchive(activeProfile.Armor) + ").");
+-            NeatFreaksLog.Info("Registered " + library.Count + " icons; skipped " + library.FilteredArchives + " archive folder declarations for other profiles.");
+-            NeatFreaksLog.Info("PNG loading: on demand. Conversion and palette processing follow each archive's schema 3 settings.");
++            NeatFreaksLog.Info("Registered " + library.Count + " active mappings to " + library.UniqueAssetCount + " unique artwork assets; skipped " + library.FilteredArchives + " archive folder declarations for other profiles.");
++            NeatFreaksLog.Info("PNG loading: on demand. Conversion and palette processing follow each declaration's schema 3/4 settings.");
+             NeatFreaksLog.Info("REGISTRATION COMPLETE — " + elapsed.Elapsed.TotalMilliseconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) +
+                 " ms; warnings=" + (NeatFreaksLog.WarningCount - warningsBefore) + ".");
+             NeatFreaksLog.Flush();
+--- a/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/NeatFreaksLog.cs
++++ b/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/NeatFreaksLog.cs
+@@ -73,7 +73,7 @@
+                         // Per-line flushes turn verbose diagnostics into repeated disk IO.
+                         // Batch routine lines; warnings and operation boundaries flush promptly.
+                         writer.AutoFlush = false;
+-                        Write("INFO", resume ? "Logging resumed (same session)." : "Neat Freaks 0.1.6 log session opened.");
++                        Write("INFO", resume ? "Logging resumed (same session)." : "Neat Freaks 0.1.7 log session opened.");
+                     }
+                     finally { if (stream != null) stream.Dispose(); }
+                     Flush();
+--- a/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/neatfreaks.dfmod.json
++++ b/Unity/Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/neatfreaks.dfmod.json
+@@ -1,22 +1,22 @@
+ {
+   "ModTitle": "Neat Freaks",
+-  "ModVersion": "0.1.6",
++  "ModVersion": "0.1.7",
+   "ModAuthor": "Clerical Error; development assistance by Codex",
+   "DFUnity_Version": "1.1.1",
+   "ModDescription": "Inventory PNG replacements with native clothing/equipment palette processing, artifact mask removal, shared slot fitting and optional normal/verbose logs. AI-assisted code.",
+   "GUID": "39513e40-fde7-47c4-9ec1-d88c9c3f4380",
+   "Files": [
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source/Bootstrap.cs",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source/InventoryPatch.cs",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source/Icons.cs",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source/IconLibrary.cs",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source/PngIcon.cs",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source/NeatFreaksLog.cs",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/modsettings.json",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/neatfreaks.dfmod.json",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source/IconLayout.cs",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source/AutoIndexer.cs",
+-    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6/Source/ArchiveSelection.cs"
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/Bootstrap.cs",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/InventoryPatch.cs",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/Icons.cs",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/IconLibrary.cs",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/PngIcon.cs",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/NeatFreaksLog.cs",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/modsettings.json",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/neatfreaks.dfmod.json",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/IconLayout.cs",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/AutoIndexer.cs",
++    "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7/Source/ArchiveSelection.cs"
+   ],
+   "Dependencies": [
+     {
+--- a/VALIDATION.md
++++ b/VALIDATION.md
+@@ -1,29 +1,89 @@
+-# Validation - 0.1.6
++# Validation — 0.1.7
+ 
+-Production compiles with warnings as errors against installed DFU 1.1.1, Unity
+-2019.4.41f2 and Harmony 2.4.2.0. All 43 offline scenarios and 8,264,675 assertions
+-passed. Many assertions compare individual pixels rather than distinct use cases.
++Completed on 2026-12-05 in the separate development copy. Production and test
++code compile with warnings treated as errors against the installed DFU 1.1.1,
++Unity 2019.4.41f2 and Harmony 2.4.2.0 assemblies. No substitute DFU implementation
++was used. This kit is source, not an exported or installed .dfmod.
+ 
+-Schema checks cover booleans and quoted mixed casing, invalid values, selected
+-processing independent of folder number, preserved DFU indexes including mask255,
+-foreign palette preservation, unchanged RGBA alpha, shared no-conversion caches,
+-and old schema rejection. Existing native dye, crop, lifecycle helper, Harmony,
+-logging and malformed PNG tests pass. Tests cover 108 indexed artwork files,
+-864 installed clothing PNGs and 406 installed equipment PNGs.
++## Executed checks
+ 
+-Installed images were exercised using schema 3 fixtures built from their folder
+-names; the installed schema 2 manifest was not accepted or edited. Runtime schema
+-migration is not provided. No installed PNGs or mod binaries were modified.
++- **51 C# scenarios, 8,282,030 assertions passed.** Most assertions compare individual
++  pixels; this number is not a count of independent behaviours. The full output is
++  in ValidationRecords/tests.txt, with compilation records beside it.
++- Shared declarations: four addresses reference one asset, decode/auto-index once,
++  reuse suitable renders, keep dyes/policies/artifact results separate, leave source
++  pixels unchanged, and release each cached render once on clear/reload.
++- Registration: schema 3 regression, schema 4 validation, all 16 vanilla race/gender
++  profiles, inactive-folder filtering, first-definition-wins conflicts, distinct
++  pack/declaration identities, the unchanged 512-address cap and partial final entries.
++- Fallback: missing, corrupt, fully transparent and renderer-failing sources warn
++  once per asset; aliases fall back until reload and independent assets still work.
++- **792 requests through real vanilla item templates/getters**, including 64 cloak
++  requests, check record-for-record meaning across body types and all listed clothing
++  variants. Additional checks cover katana +1, stored artifact records and the custom
++  template exclusion. Serialized item/save snapshots are unchanged by NF requests.
++- Existing image regressions exercise **108 indexed clothing icons, 864 installed
++  clothing PNGs and 406 equipment PNGs**, native mask/dye operations, artifact bypass,
++  compatible palette preservation, raw colour/alpha preservation, cropping and sizing.
++- Real Harmony attachment/ownership, registration helpers, buffered logging and
++  malformed PNG/resource protections retain their existing tests.
++- **Seven Python pack-auditor tests passed**, covering both schemas, unsafe/invalid
++  declarations, explicit processing choices, duplicates, selection, corrupt PNGs and
++  the mapping cap. The schema 4 full template is tested with fixture artwork.
++- Example audits: schema 3 sample = 5 mappings/5 assets; shared sample = 20 mappings/
++  5 assets without player filtering, or 5 mappings/5 assets for selected archive 237.
++- Package validation checks all 11 Unity build inputs and the SHA256 file inventory.
++  ZIP contents are compared byte-for-byte with the validated development directory.
+ 
+-In game: export with Precompiled checked, migrate the pack, restart, load a save
+-and open inventory. Test true/false with indexed and RGBA images; select each target
+-on an example archive. Test equipment artifacts, both body profiles, reload and
+-verbose logging. Graphics, actual item selection and settings UI still require
+-live verification. Offline tests do not claim measured frame-time improvement.
++## What remained unchanged
+ 
+-## Logging terminology regression
++The complete loose 0.1.6 baseline is checked against the pre-edit SHA256 snapshot.
++AutoIndexer.cs, PngIcon.cs, IconLayout.cs, InventoryPatch.cs and settings are
++byte-identical. Icons.TryGet and the subsequent record/processing/render methods
++are unchanged. These checks complement the functional tests rather than replacing
++them. See ValidationRecords/baseline-integrity.json and evidence.json.
+ 
+-Four combinations of conversion on/off and indexed/RGBA source verify that settings
+-use schema 3 names, source outcomes are explicit, and no mode= field appears in the
+-runtime diagnostic stream. Existing 108 indexed, 864 clothing and 406 equipment
+-image checks still pass. Live readability and graphics remain an in-game check.
++The loose baseline lacked the five PNG fixtures referenced by its tests. They were
++restored only into this kit from the existing, unchanged 0.1.6 source ZIP. The shared
++sample reuses those exact bytes. No artwork was generated, recoloured or rewritten.
++Installed artwork was read through separate test fixtures; the installed manifest,
++mod, DFU source and working release were not modified.
++
++## Reproduce the checks
++
++DeveloperTests/run_tests.py is the runner used for the recorded full run. Supply
++local paths; it writes compiled checks and fixtures to the chosen results directory
++outside the kit. It needs Python 3 and Unity Mono, with no Python package dependency.
++
++```text
++python DeveloperTests/run_tests.py --unity-editor "PATH/TO/Unity/Editor" --game-managed "PATH/TO/DaggerfallUnity_Data/Managed" --harmony "PATH/TO/0Harmony.dll" --palette "PATH/TO/ART_PAL.COL" --results "PATH/TO/WRITABLE/RESULTS" --item-templates "PATH/TO/Assets/Resources/ItemTemplates.txt" --art-pack "PATH/TO/INDEXED/235" --auto-pack "PATH/TO/NeatFreaks/Vanilla"
++python DeveloperTests/test_auditor.py "PATH/TO/ART_PAL.COL"
++python Tools/validate_package.py
++```
++
++The optional artwork/template arguments are required to reproduce the full totals;
++without them the runner explicitly skips those external checks. The auditor needs
++Pillow and a writable current directory. Run-Tests.ps1 remains an alternative. The
++Python runner avoids a PowerShell/Mono pipe restriction encountered in this host;
++the auditor uses inherited workspace permissions because private temp-directory
++permissions also prevented its first runs here. Final recorded runs passed.
++
++## In-game checks still required
++
++Offline rendering callbacks replace GPU upload only. Actual Texture2D upload,
++ItemListScroller display, Unity startup/event timing, settings UI, console dispatch,
++Mod Builder export and gameplay were **not executed**. No frame-time improvement is
++claimed. Export and test in a separate game setup before replacing a working build.
++
++1. Load a save, open inventory for the first time, then reopen. Confirm registration
++   happens without manual prompting and repeat requests stay quiet/cached.
++2. Use a shared schema 4 clothing/armor pack; test each gender/body group. Change
++   race/gender by console, close item windows and run `neatfreaks reload`. Verify the
++   selected aliases update while paperdoll and world objects retain normal textures.
++3. Exercise clothing variants, both cloaks, katana, ordinary equipment materials and
++   artifacts. Compare coverage, trim, transparency, margins and slot fitting with
++   0.1.6; test conversion on/off with indexed and RGBA sources.
++4. Test trade/container lists, equip/unequip, save/load, new game, missing/broken art,
++   repaired art followed by reload, duplicate mappings and both logging settings.
++5. Confirm normal logs stay concise and verbose logs explain request-to-asset routing,
++   counts and processing. Any performance comparison requires measured frame times.

@@ -1,0 +1,28 @@
+{
+    "ModTitle": "Neat Freaks",
+    "ModVersion": "0.1.7",
+    "ModAuthor": "Clerical Error; development assistance by Codex",
+    "DFUnity_Version": "1.1.1",
+    "ModDescription": "Inventory PNG replacements with native clothing/equipment palette processing, artifact mask removal, shared slot fitting and optional normal/verbose logs. AI-assisted code.",
+    "GUID": "39513e40-fde7-47c4-9ec1-d88c9c3f4380",
+    "Files": [
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/Source/Bootstrap.cs",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/Source/InventoryPatch.cs",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/Source/Icons.cs",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/Source/IconLibrary.cs",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/Source/PngIcon.cs",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/Source/NeatFreaksLog.cs",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/modsettings.json",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/neatfreaks.dfmod.json",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/Source/IconLayout.cs",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/Source/AutoIndexer.cs",
+        "Assets/Game/Mods/Neat Freaks - 0.1.7/Source/ArchiveSelection.cs"
+    ],
+    "Dependencies": [
+        {
+            "Name": "daggerfall.harmony",
+            "IsOptional": false,
+            "IsPeer": false
+        }
+    ]
+}

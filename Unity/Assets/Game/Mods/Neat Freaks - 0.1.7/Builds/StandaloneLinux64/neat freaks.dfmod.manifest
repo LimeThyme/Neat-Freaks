@@ -1,0 +1,19 @@
+ManifestFileVersion: 0
+CRC: 215853169
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 9f3cf8aa21ad10e420b4df5f14de0c5e
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 5ad585dd02dfb5016c0dad519eab8f49
+HashAppended: 0
+ClassTypes:
+- Class: 49
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Game/Mods/Neat Freaks - 0.1.7/neatfreaks.dfmod.json
+- Assets/Untracked/ModBuilder/Neat Freaks.dll.bytes
+- Assets/Game/Mods/Neat Freaks - 0.1.7/modsettings.json
+Dependencies: []

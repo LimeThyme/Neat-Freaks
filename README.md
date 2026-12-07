@@ -1,30 +1,20 @@
-# Neat Freaks 0.1.6
+# Neat Freaks 0.1.7
 
-Schema 3 gives pack authors two explicit controls: `auto-indexing enabled and
-palette-processing type (clothing/equipment)`. Old mode fields and schema 2 support
-are removed. See [PNG-PACKS.md](PNG-PACKS.md) or the README beside the supplied pack.json.
+Shared vanilla inventory artwork, based on 0.1.6. Schema 4 lets several race-specific
+archive requests use one folder of PNGs. Schema 3 keeps working; schema 2 does not.
+See [PNG-PACKS.md](PNG-PACKS.md) for the exact format and [StreamingAssets\Textures\NeatFreaks\Vanilla\pack.json](StreamingAssets\Textures\NeatFreaks\Vanilla\pack.json) for placement in a pack.
 
-With auto-indexing off, compatible DFU indexed PNGs retain their slots; other PNGs
-keep their colours and alpha and skip native palette processing. With it on,
-colours are matched to `ART_PAL.COL` once. The selected processing target determines
-native dye behavior independently of the folder number. Equipment artifacts remain
-mask-only. No archive-based processing helper remains in [ArchiveSelection.cs](ArchiveSelection.cs).
+The inventory-image hook, vanilla-item restriction, player-selection lifecycle,
+auto-indexing, native mask/dye processing, artifact handling, transparency, cropping,
+slot fitting, lazy loading, logging settings and HUD reload remain. Item texture
+fields, saves, paperdolls and world rendering are not changed.
 
-Race/gender archive selection, lazy loading, native processing, crop/slot fitting,
-normal/verbose logging and manual reload remain. Only vanilla templates currently
-qualify. Source images and paperdoll rendering are untouched.
+Sharing is explicit and record-for-record within a supported body/gender family.
+The 512 limit still counts active request addresses, not unique pictures. Shared
+addresses reuse decoded pixels and rendered results. No custom-item/race support,
+pack-mod providers, background work or generated artwork is included.
 
-Build with `Precompiled (experimental)` checked; see [BUILD.md](BUILD.md). Migrate your installed
-`pack.json` to schema 3 before testing. Examples include full numeric/labelled packs;
-folder strings must match your own folders. Keep your existing PNGs, not just the
-five sample clothing images. This source kit includes exported dfmods under [Builds/](Builds/).
-Choose the dfmod that fits your operating system.
-
-## Diagnostic wording in 0.1.6
-
-Logs now name auto-indexing enabled and palette-processing type exactly as the
-manifest does. They distinguish converted indexes, preserved indexes and unchanged
-PNG colours so an expected bypass is not mistaken for a failed conversion. Native
-target/stage lines describe actual work; archive registration only records intent.
-This is a wording update: schema 3, processing and caching behavior are unchanged.
-See [DEBUG-LOGGING.md](DEBUG-LOGGING.md) for examples and [SOURCE-CHANGES.md](SOURCE-CHANGES.md) for the engineering rationale.
+This is a separate source kit, not an exported .dfmod. The existing Unity build
+metadata is advanced to 0.1.7; the working 0.1.6 release and installed game files
+were not overwritten. Read [BUILD.md](BUILD.md) before importing, and [VALIDATION.md](VALIDATION.md) for the
+automated results and remaining in-game checks. [REVIEW.patch](REVIEW.patch) shows the changes.

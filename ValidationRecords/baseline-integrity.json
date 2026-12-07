@@ -1,0 +1,13 @@
+{
+  "baseline": "Neat-Freaks-0.1.6",
+  "files_checked": 44,
+  "all_unchanged": true,
+  "unchanged_production_files": [
+    "AutoIndexer.cs",
+    "PngIcon.cs",
+    "IconLayout.cs",
+    "InventoryPatch.cs"
+  ],
+  "unchanged_settings": true,
+  "unchanged_item_lookup_and_render_methods": true
+}

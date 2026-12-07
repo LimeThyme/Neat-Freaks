@@ -1,1 +1,12 @@
-PASS: shipped pack audit; layout logic unchanged; native material/artifact routes and katana lookup present. 406 installed equipment images covered by C# suite.
+test_boolean_and_processing_choices (__main__.AuditorChecks.test_boolean_and_processing_choices) ... ok
+test_complete_template (__main__.AuditorChecks.test_complete_template) ... ok
+test_duplicate_first_definition_wins (__main__.AuditorChecks.test_duplicate_first_definition_wins) ... ok
+test_mapping_limit_and_bad_png (__main__.AuditorChecks.test_mapping_limit_and_bad_png) ... ok
+test_rejected_authoring_values (__main__.AuditorChecks.test_rejected_authoring_values) ... ok
+test_schema3_sample (__main__.AuditorChecks.test_schema3_sample) ... ok
+test_shared_sample_and_selection (__main__.AuditorChecks.test_shared_sample_and_selection) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.978s
+
+OK

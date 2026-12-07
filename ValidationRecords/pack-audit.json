@@ -1,0 +1,371 @@
+{
+  "schema3": {
+    "ok": true,
+    "mapping_count": 5,
+    "inspected_assets": 5,
+    "icons": [
+      {
+        "pack": "Vanilla",
+        "declaration": 1,
+        "schema": 3,
+        "mappings": [
+          [
+            235,
+            16
+          ]
+        ],
+        "file": "235/16-0.png",
+        "shared": false,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 41,
+        "height": 61,
+        "visible_pixels": 1146
+      },
+      {
+        "pack": "Vanilla",
+        "declaration": 1,
+        "schema": 3,
+        "mappings": [
+          [
+            235,
+            17
+          ]
+        ],
+        "file": "235/17-0.png",
+        "shared": false,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 46,
+        "height": 87,
+        "visible_pixels": 2202
+      },
+      {
+        "pack": "Vanilla",
+        "declaration": 1,
+        "schema": 3,
+        "mappings": [
+          [
+            235,
+            18
+          ]
+        ],
+        "file": "235/18-0.png",
+        "shared": false,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 46,
+        "height": 61,
+        "visible_pixels": 1103
+      },
+      {
+        "pack": "Vanilla",
+        "declaration": 1,
+        "schema": 3,
+        "mappings": [
+          [
+            235,
+            19
+          ]
+        ],
+        "file": "235/19-0.png",
+        "shared": false,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 49,
+        "height": 68,
+        "visible_pixels": 1636
+      },
+      {
+        "pack": "Vanilla",
+        "declaration": 1,
+        "schema": 3,
+        "mappings": [
+          [
+            235,
+            20
+          ]
+        ],
+        "file": "235/20-0.png",
+        "shared": false,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 47,
+        "height": 64,
+        "visible_pixels": 1760
+      }
+    ],
+    "errors": []
+  },
+  "schema4": {
+    "ok": true,
+    "mapping_count": 20,
+    "inspected_assets": 5,
+    "icons": [
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            235,
+            16
+          ],
+          [
+            236,
+            16
+          ],
+          [
+            237,
+            16
+          ],
+          [
+            238,
+            16
+          ]
+        ],
+        "file": "Female Clothing/16-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 41,
+        "height": 61,
+        "visible_pixels": 1146
+      },
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            235,
+            17
+          ],
+          [
+            236,
+            17
+          ],
+          [
+            237,
+            17
+          ],
+          [
+            238,
+            17
+          ]
+        ],
+        "file": "Female Clothing/17-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 46,
+        "height": 87,
+        "visible_pixels": 2202
+      },
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            235,
+            18
+          ],
+          [
+            236,
+            18
+          ],
+          [
+            237,
+            18
+          ],
+          [
+            238,
+            18
+          ]
+        ],
+        "file": "Female Clothing/18-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 46,
+        "height": 61,
+        "visible_pixels": 1103
+      },
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            235,
+            19
+          ],
+          [
+            236,
+            19
+          ],
+          [
+            237,
+            19
+          ],
+          [
+            238,
+            19
+          ]
+        ],
+        "file": "Female Clothing/19-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 49,
+        "height": 68,
+        "visible_pixels": 1636
+      },
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            235,
+            20
+          ],
+          [
+            236,
+            20
+          ],
+          [
+            237,
+            20
+          ],
+          [
+            238,
+            20
+          ]
+        ],
+        "file": "Female Clothing/20-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 47,
+        "height": 64,
+        "visible_pixels": 1760
+      }
+    ],
+    "errors": []
+  },
+  "schema4_selected_237": {
+    "ok": true,
+    "mapping_count": 5,
+    "inspected_assets": 5,
+    "icons": [
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            237,
+            16
+          ]
+        ],
+        "file": "Female Clothing/16-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 41,
+        "height": 61,
+        "visible_pixels": 1146
+      },
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            237,
+            17
+          ]
+        ],
+        "file": "Female Clothing/17-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 46,
+        "height": 87,
+        "visible_pixels": 2202
+      },
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            237,
+            18
+          ]
+        ],
+        "file": "Female Clothing/18-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 46,
+        "height": 61,
+        "visible_pixels": 1103
+      },
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            237,
+            19
+          ]
+        ],
+        "file": "Female Clothing/19-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 49,
+        "height": 68,
+        "visible_pixels": 1636
+      },
+      {
+        "pack": "SharedSample",
+        "declaration": 1,
+        "schema": 4,
+        "mappings": [
+          [
+            237,
+            20
+          ]
+        ],
+        "file": "Female Clothing/20-0.png",
+        "shared": true,
+        "auto_indexing_enabled": false,
+        "palette_processing_type": "clothing",
+        "source": "existing DFU palette indexes preserved",
+        "width": 47,
+        "height": 64,
+        "visible_pixels": 1760
+      }
+    ],
+    "errors": []
+  }
+}

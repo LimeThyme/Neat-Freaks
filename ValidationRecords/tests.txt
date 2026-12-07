@@ -37,6 +37,15 @@ PASS: Path validation cache is scan-local and never skips leaf checks
 PASS: First activation rotates once, toggles append, next session rotates current
 PASS: Locked current/backup preserve current log and fail only once until toggle
 PASS: Real Harmony attaches image/opening hooks; fallback and foreign patches survive
+PASS: Schema 4 aliases share one lazy source and render; reload releases each render once
+PASS: Schema 4 selection filters aliases before IO and follows all vanilla profiles
+PASS: Schema 4 rejects unsafe folders, unknown or unrelated archives and malformed controls
+PASS: Schema 3 and 4 conflicts retain first routes while accepting nonconflicting aliases
+PASS: 512 cap counts active addresses including aliases and accepts a bounded partial declaration
+PASS: Shared native processing preserves dye/artifact separation and source pixels
+PASS: Shared broken, missing and blank assets fall back once; reload retries all aliases
+Native item requests checked: 792; cloak requests: 64; plus katana/artifact/custom eligibility.
+PASS: Real vanilla templates keep record meaning across races; NF leaves saved item data untouched
 External artwork checked: 108 icons.
 PASS: External artwork: crop preserves every visible palette pixel under every DFU dye
 Installed native equipment icons checked: 406
@@ -61,5 +70,5 @@ PASS: Installed manifest selects four archives without decoding equipment
 237:32 opaque mask pixels verified: 1261
 Installed RGBA icons checked: 864; no source files modified.
 PASS: Installed RGBA pack auto-converts once per icon and renders real dyes
-PASS: 43 scenarios; 8264675 assertions; 5 sprites x 20 distinct DFU dyes.
+PASS: 51 scenarios; 8282030 assertions; 5 sprites x 20 distinct DFU dyes.
 Unity graphics, bootstrap coroutine, Mod Builder export and gameplay: NOT EXECUTED.

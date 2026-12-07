@@ -1,21 +1,22 @@
-# Performance behavior
+# Registration, loading and cache ownership
 
-Registration enumerates only the selected archives and reuses validated parents
-within a scan. Actual file reads recheck paths. PNGs decode on first use; conversion
-happens once. Indexed renders cache per dye, equipment artifacts share a mask-only
-render, and unchanged RGB images share one render across dyes. Reload clears data.
+An eligible declaration enumerates its folder once, regardless of alias count.
+Only selected source addresses consume the existing 512 active-mapping budget.
+Validated parent paths are reused within a scan; actual file reads fully recheck
+paths. No PNG is decoded while registering filenames.
 
-Normal completion timings cover registration, not the whole game frame. Verbose
-mode adds scan/validation/read/decode/index/render timings. Compare the same save,
-pack and logging settings across repeated runs; distinguish cold disk reads from
-warm cache hits. Disk activity, other mods and logging can affect the result.
-Schema 3 adds no background worker or eager PNG load. See [DEBUG-LOGGING.md](DEBUG-LOGGING.md).
+One definition owns the decoded source for an entry/file; its registered aliases
+share it. A load-local asset ID separates packs, declarations and processing rules.
+Repeated declarations are separate assets, even if they happen to name one file.
+Cache keys add dye and artifact distinctions. Unchanged RGB images reuse a render
+across dyes, and equipment artifacts reuse a mask-only result as before.
 
-## Diagnostic wording in 0.1.6
+Clear releases each render-cache entry once, not once per alias, then discards the
+route and asset registries. Asset IDs can be reused only after caches are cleared.
+Source failures are shared by aliases and retried after reload. No LRU eviction,
+background worker, eager image loading or frame polling is introduced.
 
-Logs now name auto-indexing enabled and palette-processing type exactly as the
-manifest does. They distinguish converted indexes, preserved indexes and unchanged
-PNG colors so an expected bypass is not mistaken for a failed conversion. Native
-target/stage lines describe actual work; archive registration only records intent.
-This is a wording update: schema 3, processing and caching behavior are unchanged.
-See [DEBUG-LOGGING.md](DEBUG-LOGGING.md) for examples and [SOURCE-CHANGES.md](SOURCE-CHANGES.md) for the engineering rationale.
+Normal timings cover registration, not an entire game frame. Verbose timings divide
+scan/read/decode/conversion/render work. No measured frame-time improvement is
+claimed. Sharing primarily removes artwork duplication; production player selection
+usually registers only one body alias from a shared family.

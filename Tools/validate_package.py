@@ -17,9 +17,9 @@ def strip_comments(text):
 
 def validate(root, baseline=None):
     unity = root / "Unity"
-    mod = unity / "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.6"
+    mod = unity / "Assets/Untracked/ModBuilder/Neat Freaks - 0.1.7"
     manifest = json.loads((mod / "neatfreaks.dfmod.json").read_text(encoding="utf-8-sig"))
-    assert manifest["ModVersion"] == "0.1.6" and manifest["DFUnity_Version"] == "1.1.1"
+    assert manifest["ModVersion"] == "0.1.7" and manifest["DFUnity_Version"] == "1.1.1"
     assert manifest["GUID"] == "39513e40-fde7-47c4-9ec1-d88c9c3f4380"
     files = manifest["Files"]
     assert len(files) == len(set(files)) == 11, "Expected nine C# files, settings and mod manifest"
@@ -59,12 +59,18 @@ def validate(root, baseline=None):
     assert 'NeatFreaksLog.Detail' in source and 'REGISTRATION COMPLETE' in source
     pack = root / "StreamingAssets/Textures/NeatFreaks/Vanilla/pack.json"
     assert pack.with_name("README.md").is_file()
-    for manifest_path in [pack, *list((root / "Examples").glob("*.json"))]:
+    for manifest_path in [pack, *list((root / "Examples").rglob("*.json"))]:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        assert data["schemaVersion"] == 3
+        assert data["schemaVersion"] in (3, 4)
+        if data["schemaVersion"] == 4:
+            assert manifest_path.with_name("README.md").is_file()
+            for row in data["archives"]:
+                assert row["source archives"] and all(type(a) is int for a in row["source archives"])
         for row in data["archives"]:
             assert "mode" not in row and type(row["auto-indexing enabled"]) is bool
             assert row["palette-processing type"] in ("clothing", "equipment")
+    assert "UniqueAssetCount" in source and "Artwork selected: request=" in source
+    assert "SharedChecks.cs.txt" in (root / "DeveloperTests/Run-Tests.ps1").read_text()
     assert "; mode=" not in source, "Obsolete runtime diagnostic label"
     assert "auto-indexing enabled=" in source and "palette-processing type=" in source
     assert "existing DFU palette indexes preserved" in source

@@ -1,9 +1,85 @@
 {
-  "profiles": 16,
-  "clothing": 108,
-  "weapons": 28,
-  "artifacts": 27,
-  "armor": 37,
-  "total_each": 200,
-  "renderer_calls_during_discovery": 0
+  "profiles": [
+    {
+      "player": "Female Argonian",
+      "archives": "clothing=235; weapons=233; artifacts=433; armor=245",
+      "mappings": 200
+    },
+    {
+      "player": "Male Argonian",
+      "archives": "clothing=239; weapons=234; artifacts=432; armor=249",
+      "mappings": 200
+    },
+    {
+      "player": "Female DarkElf",
+      "archives": "clothing=236; weapons=233; artifacts=433; armor=246",
+      "mappings": 200
+    },
+    {
+      "player": "Male DarkElf",
+      "archives": "clothing=240; weapons=234; artifacts=432; armor=250",
+      "mappings": 200
+    },
+    {
+      "player": "Female HighElf",
+      "archives": "clothing=236; weapons=233; artifacts=433; armor=246",
+      "mappings": 200
+    },
+    {
+      "player": "Male HighElf",
+      "archives": "clothing=240; weapons=234; artifacts=432; armor=250",
+      "mappings": 200
+    },
+    {
+      "player": "Female WoodElf",
+      "archives": "clothing=236; weapons=233; artifacts=433; armor=246",
+      "mappings": 200
+    },
+    {
+      "player": "Male WoodElf",
+      "archives": "clothing=240; weapons=234; artifacts=432; armor=250",
+      "mappings": 200
+    },
+    {
+      "player": "Female Breton",
+      "archives": "clothing=237; weapons=233; artifacts=433; armor=247",
+      "mappings": 200
+    },
+    {
+      "player": "Male Breton",
+      "archives": "clothing=241; weapons=234; artifacts=432; armor=251",
+      "mappings": 200
+    },
+    {
+      "player": "Female Nord",
+      "archives": "clothing=237; weapons=233; artifacts=433; armor=247",
+      "mappings": 200
+    },
+    {
+      "player": "Male Nord",
+      "archives": "clothing=241; weapons=234; artifacts=432; armor=251",
+      "mappings": 200
+    },
+    {
+      "player": "Female Redguard",
+      "archives": "clothing=237; weapons=233; artifacts=433; armor=247",
+      "mappings": 200
+    },
+    {
+      "player": "Male Redguard",
+      "archives": "clothing=241; weapons=234; artifacts=432; armor=251",
+      "mappings": 200
+    },
+    {
+      "player": "Female Khajiit",
+      "archives": "clothing=238; weapons=233; artifacts=433; armor=248",
+      "mappings": 200
+    },
+    {
+      "player": "Male Khajiit",
+      "archives": "clothing=242; weapons=234; artifacts=432; armor=252",
+      "mappings": 200
+    }
+  ],
+  "note": "Actual offline tests: schema 3 fixtures derived from installed folder names; schema 4 selection also tested in SharedChecks."
 }

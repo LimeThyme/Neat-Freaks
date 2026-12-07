@@ -1,1 +1,1 @@
-PASS: all production source compiled against installed DFU, Unity, FullSerializer and Harmony assemblies.
+﻿PASS: production compiled against DFU, Unity, FullSerializer and Harmony; warnings are errors.

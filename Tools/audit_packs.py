@@ -31,6 +31,41 @@ def chunks(path):
     return result
 
 
+def shared_family(archive):
+    for first in (235, 239, 245, 249):
+        if first <= archive <= first + 3:
+            return first
+    assert archive in (233, 234, 432, 433), "Unsupported vanilla source archive"
+    return archive
+
+
+def declaration_sources(entry, schema):
+    folder = entry["folder"]
+    assert isinstance(folder, str), "Folder must be a string"
+    controls = lambda text: any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in text)
+    if schema == 3:
+        match = re.fullmatch(r'(0|[1-9][0-9]{0,2})(?:-\(([^()/\\:*?"<>|]+)\))?', folder)
+        assert match, "Use archive or archive-(description) in schema 3"
+        label = match[2]
+        assert label is None or (label.strip() and label == label.strip() and not controls(label)), "Invalid description"
+        return [int(match[1])]
+    assert folder and len(folder) <= 255 and folder == folder.strip() and folder not in (".", "..") and not folder.endswith("."), "Invalid shared folder"
+    assert not controls(folder) and not any(c in '/\\:*?"<>|' for c in folder), "Use one folder name, not a path"
+    device = folder.split('.')[0].upper()
+    assert device not in ("CON", "PRN", "AUX", "NUL") and not re.fullmatch(r'(COM|LPT)[1-9]', device), "Reserved Windows name"
+    sources = entry["source archives"]
+    assert isinstance(sources, list) and 1 <= len(sources) <= 4, "Expected 1..4 source archives"
+    assert all(type(a) is int and 0 <= a <= 999 for a in sources), "Expected vanilla archive integers"
+    assert len(set(sources)) == len(sources), "Duplicate source archive"
+    assert len({shared_family(a) for a in sources}) == 1, "Do not share across body/gender families"
+    return sources
+
+
+def no_links(path):
+    for component in (path, *path.parents):
+        assert not component.is_symlink() and not (hasattr(component, "is_junction") and component.is_junction()), "Symlink/junction unsupported"
+
+
 def audit(root, palette_file, archive_filter=None):
     palette = palette_file.read_bytes()
     assert len(palette) in (768, 776), "Expected a 768/776-byte DFU palette"
@@ -40,91 +75,75 @@ def audit(root, palette_file, archive_filter=None):
     keys, results, errors = set(), [], []
     for manifest in manifests:
         try:
-            assert manifest.stat().st_size <= 256 * 1024, "Manifest too large"
+            no_links(manifest)
+            assert 0 < manifest.stat().st_size <= 256 * 1024, "Manifest size outside range"
             pack = json.loads(manifest.read_text(encoding="utf-8-sig"))
-            assert type(pack.get("schemaVersion")) is int and pack["schemaVersion"] == 3, "schemaVersion must be integer 3; migrate the manifest"
+            schema = pack.get("schemaVersion")
+            assert type(schema) is int and schema in (3, 4), "schemaVersion must be integer 3 or 4; schema 2 is unsupported"
             archives = pack["archives"]
             assert isinstance(archives, list) and 1 <= len(archives) <= 128, "archives must have 1..128 entries"
-            entries = []
-            for row, archive in enumerate(archives, 1):
-                try:
-                    folder = archive["folder"]
-                    assert "mode" not in archive, "Remove schema 2 mode"
-                    enabled = archive["auto-indexing enabled"]
-                    assert type(enabled) is bool or (isinstance(enabled, str) and enabled.lower() in ("true", "false")), "Expected true or false"
-                    mode = "auto" if enabled is True or (isinstance(enabled, str) and enabled.lower() == "true") else "preserve"
-                    target = archive["palette-processing type"]
-                    assert isinstance(target, str) and target.lower() in ("clothing", "equipment"), "Invalid palette-processing type"
-                    assert isinstance(folder, str), "Archive folder must be a string"
-                    match = re.fullmatch(r'(0|[1-9][0-9]{0,2})(?:-\(([^()/\\:*?"<>|]+)\))?', folder)
-                    assert match, "Use archive or archive-(description)"
-                    label = match[2]
-                    assert label is None or (label.strip() and label == label.strip() and not any(ord(c)<32 or 127<=ord(c)<=159 for c in label)), "Invalid description"
-                    archive_number = int(match[1])
-                    if archive_filter is not None and archive_number != archive_filter: continue
-                    assert mode in ("indexed", "fixed", "auto", "preserve"), "Invalid archive mode"
-
-                    directory = manifest.parent / folder
-                    assert directory.is_dir(), "Missing archive directory"
-                    for component in (directory, *directory.parents):
-                        assert not component.is_symlink() and not (hasattr(component, "is_junction") and component.is_junction()), "Symlink/junction unsupported"
-                    found = 0
-                    for path in sorted(directory.iterdir(), key=lambda p: p.name):
-                        if not path.is_file() or path.suffix.lower() != ".png": continue
-                        match = re.fullmatch(r"(0|[1-9][0-9]{0,4})-0", path.stem)
-                        if not match or int(match[1]) > 65535:
-                            errors.append(f"{path}: Use canonical record-0.png; nonzero frames unsupported")
-                            continue
-                        entries.append(dict(archive=archive_number, record=int(match[1]), file=f"{folder}/{path.name}", mode=mode))
-                        found += 1
-                    assert found > 0, "Archive contains no supported PNGs"
-                except Exception as exc:
-                    errors.append(f"{manifest} archive #{row}: {exc}")
         except Exception as exc:
             errors.append(f"{manifest}: {exc}")
             continue
-        for index, entry in enumerate(entries, 1):
+        for row, entry in enumerate(archives, 1):
             try:
-                for field, maximum in (("archive", 999), ("record", 65535)):
-                    assert type(entry[field]) is int and 0 <= entry[field] <= maximum, f"Invalid {field}"
-                key = tuple(entry[f] for f in ("archive", "record"))
-                assert key not in keys, f"Duplicate mapping {key} (runtime keeps first)"
-                keys.add(key)
-                assert len(keys) <= 512, "Global mapping limit exceeded"
-                assert entry["mode"] in ("indexed", "fixed", "auto", "preserve"), "Unsupported mode"
-                relative = entry["file"].replace("\\", "/")
-                assert not relative.startswith("/") and ":" not in relative and all(p not in ("", ".", "..") for p in relative.split("/")), "Unsafe path"
-                path = manifest.parent / relative
-                assert path.suffix.lower() == ".png", "Expected .png"
-                for component in (path, *path.parents):
-                    assert not component.is_symlink() and not (hasattr(component, "is_junction") and component.is_junction()), "Symlink/junction unsupported"
-                path.resolve().relative_to(manifest.parent.resolve())
-                parts = chunks(path)
-                width, height, depth, colour, compression, filtering, interlace = struct.unpack(">IIBBBBB", parts[0][1])
-                assert 1 <= width <= 256 and 1 <= height <= 256, "Dimensions outside 1..256"
-                assert depth == 8 and colour in (2, 3, 6) and compression == filtering == interlace == 0, "Unsupported PNG encoding"
-                assert not any(name == b"acTL" for name, _ in parts), "Animated PNG unsupported"
-                plte = next((data for name, data in parts if name == b"PLTE"), None)
-                alpha = next((data for name, data in parts if name == b"tRNS"), None)
-                if alpha is not None:
-                    assert colour == 3, "Export truecolour transparency as RGBA"
-                with Image.open(path) as image:
-                    image.load()
-                    rgba = image.convert("RGBA")
-                    # Raw alpha bytes work across Pillow versions without deprecated getdata().
-                    opaque = sum(alpha_byte != 0 for alpha_byte in rgba.tobytes()[3::4])
-                    dye_pixels = 0
-                    compatible = colour == 3 and plte == palette and alpha and alpha[0] == 0 and all(a == 255 for a in alpha[1:])
-                    if entry["mode"] == "indexed" or (entry["mode"] == "preserve" and compatible):
-                        assert colour == 3 and plte == palette, "Preserve all 256 ART_PAL.COL slots in order"
-                        assert alpha and alpha[0] == 0 and all(a == 255 for a in alpha[1:]), "Index 0 must be the only transparent slot"
-                        indices = image.tobytes()
-                        if entry["mode"] == "indexed": assert 255 not in indices, "Legacy strict indexed mode rejects mask 255"
-                        dye_pixels = sum(96 <= p <= 111 for p in indices)
-                results.append(dict(pack=manifest.parent.name, mapping=list(key), file=relative, mode=entry["mode"], width=width, height=height, visible_pixels=opaque, dye_pixels=dye_pixels))
+                sources = declaration_sources(entry, schema)
+                assert "mode" not in entry, "Remove the old mode property"
+                enabled = entry["auto-indexing enabled"]
+                assert type(enabled) is bool or (isinstance(enabled, str) and enabled.lower() in ("true", "false")), "Expected true or false"
+                convert = enabled is True or (isinstance(enabled, str) and enabled.lower() == "true")
+                target = entry["palette-processing type"]
+                assert isinstance(target, str) and target.lower() in ("clothing", "equipment"), "Invalid palette-processing type"
+                selected = [a for a in sources if archive_filter is None or a == archive_filter]
+                if not selected:
+                    continue
+                directory = manifest.parent / entry["folder"]
+                no_links(directory)
+                assert directory.is_dir(), "Missing archive directory"
+                files = sorted((p for p in directory.iterdir() if p.suffix.lower() == '.png'), key=lambda p: p.name)
+                assert files, "Archive contains no PNGs"
+                for path in files:
+                    try:
+                        no_links(path)
+                        path.resolve().relative_to(manifest.parent.resolve())
+                        match = re.fullmatch(r"(0|[1-9][0-9]{0,4})-0", path.stem)
+                        assert match and int(match[1]) <= 65535, "Use canonical record-0.png; nonzero frames unsupported"
+                        record = int(match[1])
+                        routes = []
+                        for archive in selected:
+                            key = (archive, record)
+                            if key in keys:
+                                errors.append(f"{path}: Duplicate mapping {key} (runtime keeps first)")
+                            elif len(keys) >= 512:
+                                errors.append(f"{path}: Global 512 active-mapping limit exceeded")
+                            else:
+                                keys.add(key)
+                                routes.append(list(key))
+                        if not routes:
+                            continue
+                        parts = chunks(path)
+                        width, height, depth, colour, compression, filtering, interlace = struct.unpack(">IIBBBBB", parts[0][1])
+                        assert 1 <= width <= 256 and 1 <= height <= 256, "Dimensions outside 1..256"
+                        assert depth == 8 and colour in (2, 3, 6) and compression == filtering == interlace == 0, "Unsupported PNG encoding"
+                        assert not any(name == b"acTL" for name, _ in parts), "Animated PNG unsupported"
+                        plte = next((data for name, data in parts if name == b"PLTE"), None)
+                        alpha = next((data for name, data in parts if name == b"tRNS"), None)
+                        if alpha is not None:
+                            assert colour == 3, "Export truecolour transparency as RGBA"
+                        with Image.open(path) as image:
+                            image.load()
+                            rgba = image.convert("RGBA")
+                            visible = sum(a != 0 for a in rgba.tobytes()[3::4])
+                            compatible = bool(colour == 3 and plte == palette and alpha and alpha[0] == 0 and all(a == 255 for a in alpha[1:]))
+                            outcome = "auto-indexed DFU palette" if convert else "existing DFU palette indexes preserved" if compatible else "PNG colours unchanged; native palette processing bypassed"
+                        results.append(dict(pack=manifest.parent.name, declaration=row, schema=schema, mappings=routes,
+                            file=f"{entry['folder']}/{path.name}", shared=len(sources)>1, auto_indexing_enabled=convert,
+                            palette_processing_type=target.lower(), source=outcome, width=width, height=height, visible_pixels=visible))
+                    except Exception as exc:
+                        errors.append(f"{path}: {exc}")
             except Exception as exc:
-                errors.append(f"{manifest} entry #{index}: {exc}")
-    return dict(ok=not errors, icons=results, errors=errors)
+                errors.append(f"{manifest} declaration #{row}: {exc}")
+    return dict(ok=not errors, mapping_count=len(keys), inspected_assets=len(results), icons=results, errors=errors)
 
 
 if __name__ == "__main__":

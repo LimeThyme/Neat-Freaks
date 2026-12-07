@@ -1,32 +1,25 @@
-# Engineering rationale - 0.1.5 to 0.1.6
+# Engineering rationale: 0.1.6 to 0.1.7
 
-The latest game log confirmed schema 3 worked, but `mode=auto` exposed an old internal
-label. Readers could reasonably think schema 2 remained active. This release changes
-the explanation, not the processing rules: logs use the same field names as `pack.json`.
+Pack makers should not duplicate folded artwork merely because worn textures have
+different race bodies. Schema 4 separates disk folders from original request IDs.
+Schema 3 remains valid to avoid forcing existing packs to change; schema 2 stays
+unsupported. Shared vanilla families are validated explicitly because identical
+record numbers across unrelated categories do not identify the same item.
 
-Archive and image diagnostics now show `auto-indexing enabled=true/false` and
-`palette-processing type=clothing/equipment`. They separately explain the source:
-auto-indexed DFU palette, existing DFU palette indexes preserved, or PNG colours
-unchanged with native processing bypassed. Settings describe intent; the source
-and native-stage lines describe what actually happened. This distinction matters
-because false can preserve indexed data or leave RGB unchanged.
+IconLibrary now maps request keys to shared IconDefinition objects. Load-local asset
+IDs key source/render ownership independently of request addresses. Separate counters
+report active mappings and unique assets. The existing 512 limit still applies to
+addresses; partial registration at that boundary is deterministic and logged.
 
-Normal startup/registration messages now say processing follows each archive's
-schema 3 settings. They no longer claim that every equipment image receives native
-material processing. Artifact behavior is reported when its actual render occurs;
-registration alone cannot prove an artifact was requested or rendered.
+The item-image prefix and opening trigger are unchanged. No Refresh patch, getter
+patch, item-field assignment or save migration was introduced. This avoids using
+WorldTexture fields which DFU persists and also reads for quest/artifact behaviour.
+Icons still obtains native records, including variants and the katana correction.
 
-Shared diagnostic helpers prevent archive, decode and cache messages from using
-different terminology. Existing internal mode strings remain implementation details,
-not manifest options or log fields. Parser rejection of the removed mode property
-is intentional and still explains how to migrate.
+The decoder, AutoIndexer, native processing and layout routines are retained. Shared
+aliases reuse their source and per-dye results, and Clear releases render ownership
+once. Failures belong to the asset and are retried on reload. The parser preserves
+existing path/PNG/manifest limits and scan-local path validation.
 
-All nine source files were reviewed. Comments retain concise reasons for palette
-identity, source immutability, native target selection, path checks, lifecycle and
-Harmony ownership. Stale clothing-only wording and indexed-mode error terminology
-were corrected. Detailed release history belongs here and in [CHANGELOG.md](CHANGELOG.md), not in
-long inline narratives. Existing rationale that remains accurate was retained.
-
-Native processing, cache keys, conversion, folder selection, schema validation and
-UI sizing are unchanged. The regression suite checks the new wording alongside
-pixel/native-processing tests. No installed files were modified.
+This is stage one only: vanilla artwork sharing. Custom items/races, provider APIs,
+.dfmod artwork packs, asynchronous work and artwork generation remain out of scope.

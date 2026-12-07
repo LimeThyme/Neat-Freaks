@@ -13,7 +13,7 @@ using NeatFreaks;
 
 // Uses the production library and real DFU/FullSerializer/Harmony assemblies.
 // Only the texture renderer is injected; no Unity native graphics calls are made.
-public static class Checks
+public static partial class Checks
 {
     static int assertions, scenarios;
     // Reading a live writer on Windows requires sharing its existing write access.
@@ -484,7 +484,7 @@ public static class Checks
                 Assert(key!=null&&!key.Value&&key.Description.Contains("Logs/NeatFreaks"),"Settings key/default/path incorrect");
                 DaggerfallWorkshop.Game.Utility.ModSupport.ModInfo info=null;
                 serializer.TryDeserialize(FullSerializer.fsJsonParser.Parse(File.ReadAllText(Path.Combine(args[3],"neatfreaks.dfmod.json"))),ref info).AssertSuccess();
-                Assert(info.ModVersion=="0.1.6"&&info.Files.Count==11&&info.Files.Any(x=>x.EndsWith("modsettings.json")),"Settings not bundled");
+                Assert(info.ModVersion=="0.1.7"&&info.Files.Count==11&&info.Files.Any(x=>x.EndsWith("modsettings.json")),"Settings not bundled");
             });
             Test("Disabled logging leaves files untouched while warnings reach normal log",()=>{
                 string dir=Path.Combine(fixtures,"LoggingOff");var logs=new List<string>();
@@ -596,6 +596,7 @@ public static class Checks
                     Assert(Harmony.GetPatchInfo(target).Owners.Contains("neatfreaks.tests.other"),"Foreign hook removed");
                 } finally { InventoryPatch.Remove();other.Unpatch(target,HarmonyPatchType.All,"neatfreaks.tests.other"); }
             });
+            SharedChecks(args);
             if(args.Length>4 && !string.IsNullOrEmpty(args[4])) Test("External artwork: crop preserves every visible palette pixel under every DFU dye",()=>{
                 string[] files=Directory.GetFiles(args[4],"*.png");
                 Assert(files.Length>0,"External pack empty");
