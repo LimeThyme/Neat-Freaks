@@ -18,3 +18,4 @@ This is a separate source kit, with an exported .dfmod included in [Builds/](Bui
 metadata is advanced to 0.1.7; the working 0.1.6 release and installed game files
 were not overwritten. Read [BUILD.md](BUILD.md) before importing, and [VALIDATION.md](VALIDATION.md) for the
 automated results and remaining in-game checks. [REVIEW.patch](REVIEW.patch) shows the changes.
+A readable changelog can be found [here](CHANGELOG.md).
